@@ -130,6 +130,13 @@ pub struct Table {
     traps: HashMap<u32, u32>,
     /// What a status (by EFST id) plays again and again on its unit while it's on.
     statuses: HashMap<u16, Vec<u32>>,
+    /// The levels a skill's `used` or `ground` effect plays at (`level`).
+    levels: HashMap<(u16, u32), std::ops::RangeInclusive<i32>>,
+    /// The `used` STR world effects turned toward the target, by the way their pictures point (`aim`).
+    aims: HashMap<u32, f32>,
+    /// What a status plays by its count of charges (`count`), and once as it goes off (`ends`).
+    counts: HashMap<(u16, i32), u32>,
+    ends: HashMap<u16, u32>,
     /// The effect started instead under /mineffect.
     min_ids: HashMap<u32, u32>,
     /// The four ids an effect is one of, by the screen quadrant its caster faces (`facing`).
@@ -207,6 +214,10 @@ impl Table {
             grounds: HashMap::new(),
             traps: HashMap::new(),
             statuses: HashMap::new(),
+            levels: HashMap::new(),
+            aims: HashMap::new(),
+            counts: HashMap::new(),
+            ends: HashMap::new(),
             min_ids: HashMap::new(),
             min_none: HashSet::new(),
             worlds: world_str::Table::load(),
@@ -396,6 +407,26 @@ impl Table {
                         table.traps.insert(kind, id);
                     }
                 }
+                ["level", _, _, _, _] => {
+                    if let (Some(skill), Some(id), Some(from), Some(to)) = (number(1), number(2), number(3), number(4)) {
+                        table.levels.insert((skill as u16, id), from as i32..=to as i32);
+                    }
+                }
+                ["aim", _, _] => {
+                    if let (Some(id), Some(degrees)) = (number(1), number(2)) {
+                        table.aims.insert(id, degrees as f32);
+                    }
+                }
+                ["count", _, _, _] => {
+                    if let (Some(status), Some(count), Some(id)) = (number(1), number(2), number(3)) {
+                        table.counts.insert((status as u16, count as i32), id);
+                    }
+                }
+                ["ends", _, _] => {
+                    if let (Some(status), Some(id)) = (number(1), number(2)) {
+                        table.ends.insert(status as u16, id);
+                    }
+                }
                 ["status", ..] => {
                     if let (Some(status), Some(id)) = (number(1), number(2)) {
                         table.statuses.entry(status as u16).or_default().push(id);
@@ -489,6 +520,26 @@ impl Table {
     /// What a skill without damage shows, when the table has the skill.
     pub fn used(&self, skill: u16) -> Option<&[(Who, u32)]> {
         self.used.get(&skill).map(Vec::as_slice)
+    }
+
+    /// Whether `skill`'s effect plays at `level`.
+    pub fn at_level(&self, skill: u16, effect: u32, level: i32) -> bool {
+        self.levels.get(&(skill, effect)).is_none_or(|levels| levels.contains(&level))
+    }
+
+    /// The way an effect's picture points, in degrees, when it's turned toward the target.
+    pub fn aim(&self, effect: u32) -> Option<f32> {
+        self.aims.get(&effect).copied()
+    }
+
+    /// What `status` plays with `count` charges.
+    pub fn counted(&self, status: u16, count: i32) -> Option<u32> {
+        self.counts.get(&(status, count)).copied()
+    }
+
+    /// What `status` plays once as it goes off.
+    pub fn end_of(&self, status: u16) -> Option<u32> {
+        self.ends.get(&status).copied()
     }
 
     /// What a ground skill shows, when the table has the skill.
@@ -3722,6 +3773,15 @@ impl Effects {
         let id = table.min_id(id, self.min);
         if let Some(copy) = self.launch_world(gpu, grf, table, id, owner, at, false, 0).and_then(|serial| self.worlds.get_mut(serial)) {
             copy.timeline.delay = wait;
+        }
+    }
+
+    /// An `aim` effect on its caster, turned `turn` degrees on the screen.
+    #[allow(clippy::too_many_arguments)]
+    pub fn turned_world(&mut self, gpu: &Gpu, grf: &Grf, table: &Table, id: u32, owner: Option<u32>, at: Vector, turn: f32) {
+        let id = table.min_id(id, self.min);
+        if let Some(copy) = self.launch_world(gpu, grf, table, id, Some(owner), at, false, 0).and_then(|serial| self.worlds.get_mut(serial)) {
+            copy.controls.turn = turn;
         }
     }
 
@@ -8411,6 +8471,32 @@ mod tests {
         assert_eq!([FREEZING_ICON, COLD_ICON].map(circle::icon_picture), [Some(circle::FREEZING), Some(circle::COLD)]);
     }
 
+    /// Every Druid skill that sends a use or ground packet shows something, and every effect its rows name has a row to play.
+    #[test]
+    fn the_druid_line_shows_its_skills() {
+        let table = Table::load();
+        let passive = [6530, 6537, 6548, 6554, 6560, 6571, 6572, 6575, 6584, 6606];
+        // Ice Pillar and Glacier Monolith show with their units, Wind Veil with its status.
+        let others = [6561, 6592, 6559];
+        for skill in (6524..=6607).filter(|skill| !passive.contains(skill) && !others.contains(skill)) {
+            let shown = table.used(skill).or(table.ground(skill)).unwrap_or_else(|| panic!("skill {skill}"));
+            assert!(shown.iter().all(|&(_, effect)| table.world(effect).is_some()), "skill {skill}");
+            // Some effect at every level.
+            assert!((1..=10).all(|level| shown.iter().any(|&(_, effect)| table.at_level(skill, effect, level))), "skill {skill}");
+        }
+        for kind in [313, 314] {
+            assert!(world_fx::WorldFx::default().registered(table.units[&kind]));
+        }
+        // Thundering Call grows to 5x5 at level 7: one of its two sizes at a time.
+        let sizes = |level| table.used(6567).unwrap().iter().filter(|(_, effect)| table.at_level(6567, *effect, level)).count();
+        assert_eq!([1, 6, 7, 10].map(sizes), [2; 4]);
+        assert!((1..=6).all(|count| table.counted(1695, count).is_some()) && table.counted(1695, 0).is_none());
+        assert!((1..=12).all(|count| table.counted(1697, count).is_some()));
+        assert!(table.end_of(1675).is_some() && table.end_of(1680).is_some());
+        // Cutting Wind's picture points left, Pinion Shot's right.
+        assert_eq!([6542, 6586].map(|skill| table.aim(table.used(skill).unwrap()[0].1)), [Some(180.0), Some(0.0)]);
+    }
+
     #[test]
     fn picks_a_casts_aura_by_skill() {
         let table = Table::load();
@@ -8428,8 +8514,8 @@ mod tests {
         assert_eq!([5401, 5507, 6001, 6006, 6525, 6606].map(|skill| table.cast_aura(skill, 12)), [None; 6]);
         assert_eq!([5400, 6007, 6607].map(|skill| table.cast_aura(skill, 12)).len(), 3);
         // The table's rows, as the issue lists them: 766 skills and 5 None rows, and the four ninja casts' dark ribbons.
-        assert_eq!(table.casts.len(), 781);
-        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 901);
+        assert_eq!(table.casts.len(), 781 + 20);
+        assert!(include_str!("effects.txt").lines().filter(|line| line.starts_with("cast\t")).count() == 901 + 47);
     }
 
     #[test]

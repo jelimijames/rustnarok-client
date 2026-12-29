@@ -2256,6 +2256,19 @@ impl Game {
         }
     }
 
+    /// A use packet's `aim` effect, whose picture points `art` degrees, on `source` turned toward `target`; nothing unless both
+    /// are in sight.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn turned_world(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, effect: u32, art: f32, source: u32, target: u32) {
+        let now = control::now();
+        if let (Some(from), Some(to)) = (self.feet(source, now), self.feet(target, now)) {
+            let view = self.camera.view(screen()[0] / screen()[1]);
+            let turn = crate::world_fx::shots::turn_on_screen(from, to, view.right, view.up);
+            let owner = (source != self.account_id).then_some(source);
+            self.effects.turned_world(gpu, grf, table, effect, owner, from, (turn - art).rem_euclid(360.0));
+        }
+    }
+
     /// Frigg's Song's use packet at `level` from `source`; nothing for a caster not in sight.
     pub(crate) fn frigg_song(&mut self, gpu: &Gpu, grf: &Grf, source: u32, level: i32) {
         if let Some(at) = self.feet(source, control::now()) {
@@ -2538,7 +2551,7 @@ impl Game {
                 self.effects.status_object(gpu, grf, key, at, status, on, value as i32);
             }
             if let Some(at) = at.filter(|_| !on) {
-                for &effect in crate::world_fx::status4::end_effects(status) {
+                for effect in crate::world_fx::status4::end_effects(status).iter().copied().chain(table.end_of(status)) {
                     self.effects.play(gpu, grf, table, effect, effects::Target::Unit(key), at, Instant::now());
                 }
             }
@@ -2610,6 +2623,14 @@ impl Game {
                 }
                 self.effects.play(gpu, grf, table, effect, effects::Target::Status(key, status), at, Instant::now());
             }
+        }
+    }
+
+    /// Shows a status's charges on its unit until the status is sent again or goes off.
+    pub(crate) fn status_count(&mut self, gpu: &Gpu, grf: &Grf, table: &effects::Table, unit: u32, status: u16, effect: u32) {
+        if let Some(at) = self.feet(unit, control::now()) {
+            let key = (unit != self.account_id).then_some(unit);
+            self.effects.play(gpu, grf, table, effect, effects::Target::Status(key, status), at, Instant::now());
         }
     }
 

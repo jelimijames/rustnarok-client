@@ -638,14 +638,14 @@ mod tests {
     fn the_table_has_its_rows() {
         let table = table();
         let rows = table.rows();
-        assert_eq!(rows.len(), 1312);
+        assert_eq!(rows.len(), 1312 + 155);
         let lines: Vec<&str> = include_str!("world_str.txt").lines().filter(|line| !line.starts_with('#') && !line.is_empty()).collect();
         let ids: Vec<u32> = lines.iter().map(|line| line.split('\t').next().unwrap().parse().unwrap()).collect();
         assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(lines.iter().all(|line| line.split('\t').count() == 7));
         // ponytail: the issue counts 265 rows of `single,loop,owner`; the data it gives has 360.
         let flags = |row: &Row| row.single && row.looped && row.owner;
-        assert_eq!(rows.values().filter(|row| flags(row)).count(), 360);
+        assert_eq!(rows.values().filter(|row| flags(row)).count(), 360 + 27);
         assert_eq!(rows.values().filter(|row| row.head == Head::Hat).count(), 264);
         assert!(table.get(1566).unwrap().min.is_some() && table.get(1654).unwrap().min.is_some());
         assert!(flags(table.get(1654).unwrap()) && table.get(1654).unwrap().head == Head::At { dx: 0.0, adjust: -3.0 });

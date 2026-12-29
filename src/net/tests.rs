@@ -2494,21 +2494,24 @@ fn reads_a_status_value() {
     // ZC_MSG_STATE_CHANGE3: EFST_ON_PUSH_CART (673) on account 7, cart type 3.
     let mut packet = vec![0x83, 0x09, 0xA1, 0x02, 7, 0, 0, 0, 1];
     packet.extend_from_slice(&[0; 8]);
-    packet.extend_from_slice(&3u32.to_le_bytes());
-    packet.extend_from_slice(&[0; 8]);
+    for value in [3u32, 0, 4] {
+        packet.extend_from_slice(&value.to_le_bytes());
+    }
     assert_eq!(packet.len(), 29);
-    let Some(MapEvent::StatusIcon { kind: 673, id: 7, on: true, value: 3, .. }) = decode_map_packet(&packet) else { panic!() };
+    let Some(MapEvent::StatusIcon { kind: 673, id: 7, on: true, value: 3, count: 4, .. }) = decode_map_packet(&packet) else { panic!() };
 }
 
 #[test]
 fn decodes_a_status_on_entering_view() {
-    // ZC_EFST_SET_ENTER: account 7 under Endure (22), 10 s of 12 s left, val1 5. The id comes before the status.
+    // ZC_EFST_SET_ENTER: account 7 under Endure (22), 10 s of 12 s left, val1 5, val3 6. The id comes before the status.
     let mut packet = vec![0x84, 0x09, 7, 0, 0, 0, 22, 0];
-    for value in [12_000u32, 10_000, 5, 0, 0] {
+    for value in [12_000u32, 10_000, 5, 0, 6] {
         packet.extend_from_slice(&value.to_le_bytes());
     }
     assert_eq!((packet.len(), packet_length(ZC_EFST_SET_ENTER)), (28, Some(28)));
-    let Some(MapEvent::StatusIcon { kind: 22, id: 7, on: true, total_ms: 12_000, left_ms: 10_000, value: 5 }) = decode_map_packet(&packet) else { panic!() };
+    let Some(MapEvent::StatusIcon { kind: 22, id: 7, on: true, total_ms: 12_000, left_ms: 10_000, value: 5, count: 6 }) = decode_map_packet(&packet) else {
+        panic!()
+    };
 }
 
 #[test]

@@ -1576,6 +1576,8 @@ pub enum MapEvent {
         left_ms: u32,
         /// The status's first value where the server sends one (a pushcart's type), else 0.
         value: i32,
+        /// Its third value (a Druid's charges), else 0.
+        count: i32,
     },
     Disconnected(io::Error),
 }

@@ -6,6 +6,7 @@
 pub mod area4;
 pub mod chains;
 pub mod drops;
+pub mod druid;
 pub mod footprints;
 pub mod heal;
 pub mod jobs3;
@@ -780,6 +781,7 @@ impl Default for WorldFx {
         area4::register(&mut fx);
         chains::register(&mut fx);
         drops::register(&mut fx);
+        druid::register(&mut fx);
         footprints::register(&mut fx);
         heal::register(&mut fx);
         jobs3::register(&mut fx);

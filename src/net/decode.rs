@@ -151,16 +151,34 @@ pub(crate) fn decode_map_packet(packet: &[u8]) -> Option<MapEvent> {
         ZC_SET_MAPCELL => MapEvent::MapCell { cell: [u16_at(2), u16_at(4)], kind: u16_at(6), map: c_string(&packet[8..24]) },
         ZC_ACK_TOUSESKILL => MapEvent::SkillFailed { skill: u16_at(2), detail: u32_at(4) as i32, item: u32_at(8), ok: packet[12] != 0, cause: packet[13] },
         ZC_RECOVERY => MapEvent::Recovered { kind: u16_at(2), amount: u32_at(4) as i32 },
-        ZC_MSG_STATE_CHANGE3 => {
-            MapEvent::StatusIcon { kind: u16_at(2), id: u32_at(4), on: packet[8] != 0, total_ms: u32_at(9), left_ms: u32_at(13), value: u32_at(17) as i32 }
-        }
-        ZC_EFST_SET_ENTER => {
-            MapEvent::StatusIcon { kind: u16_at(6), id: u32_at(2), on: true, total_ms: u32_at(8), left_ms: u32_at(12), value: u32_at(16) as i32 }
-        }
-        ZC_MSG_STATE_CHANGE2 => {
-            MapEvent::StatusIcon { kind: u16_at(2), id: u32_at(4), on: packet[8] != 0, total_ms: u32_at(9), left_ms: u32_at(9), value: u32_at(13) as i32 }
-        }
-        ZC_MSG_STATE_CHANGE => MapEvent::StatusIcon { kind: u16_at(2), id: u32_at(4), on: packet[8] != 0, total_ms: 0, left_ms: 0, value: 0 },
+        ZC_MSG_STATE_CHANGE3 => MapEvent::StatusIcon {
+            kind: u16_at(2),
+            id: u32_at(4),
+            on: packet[8] != 0,
+            total_ms: u32_at(9),
+            left_ms: u32_at(13),
+            value: u32_at(17) as i32,
+            count: u32_at(25) as i32,
+        },
+        ZC_EFST_SET_ENTER => MapEvent::StatusIcon {
+            kind: u16_at(6),
+            id: u32_at(2),
+            on: true,
+            total_ms: u32_at(8),
+            left_ms: u32_at(12),
+            value: u32_at(16) as i32,
+            count: u32_at(24) as i32,
+        },
+        ZC_MSG_STATE_CHANGE2 => MapEvent::StatusIcon {
+            kind: u16_at(2),
+            id: u32_at(4),
+            on: packet[8] != 0,
+            total_ms: u32_at(9),
+            left_ms: u32_at(9),
+            value: u32_at(13) as i32,
+            count: u32_at(21) as i32,
+        },
+        ZC_MSG_STATE_CHANGE => MapEvent::StatusIcon { kind: u16_at(2), id: u32_at(4), on: packet[8] != 0, total_ms: 0, left_ms: 0, value: 0, count: 0 },
         ZC_LONGLONGPAR_CHANGE => MapEvent::Status { id: u16_at(2), value: i64::from_le_bytes(packet[4..12].try_into().unwrap()) },
         ZC_NOTIFY_EXP2 => MapEvent::Exp { kind: u16_at(14), amount: i64::from_le_bytes(packet[6..14].try_into().unwrap()), quest: u16_at(16) != 0 },
         ZC_HP_INFO => MapEvent::UnitHp { id: u32_at(2), hp: u32_at(6) as i32, max_hp: u32_at(10) as i32 },

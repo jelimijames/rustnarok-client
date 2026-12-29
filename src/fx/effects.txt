@@ -23,6 +23,10 @@
 # cast <skill> <effect>: the aura a cast with a cast time glows in under its caster (12 by the cast's element, -1 none); skills not listed show 16 (Bash's burst)
 # struck <skill> <caster|target> <effect>: what else a damaging skill shows as the packet comes
 # used <skill> <caster|target> <effect>: what a skill without damage (ZC_USE_SKILL) shows
+# level <skill> <effect> <from> <to>: the skill levels at which a `used` or `ground` row plays (every level without one)
+# aim <effect id> <degrees>: a `used` STR world effect turned on the screen from its caster toward the target; the way its picture points (0 right, 180 left)
+# count <EFST id> <n> <effect id>: what a status plays on its unit while its third value (a count of charges) is n
+# ends <EFST id> <effect id>: what a status plays once on its unit as it goes off
 # ground <skill> <ground|caster> <effect>: what a ground skill (ZC_NOTIFY_GROUNDSKILL) shows at its cell or on its caster
 # trap <skill unit type> <effect>: what a trap shows at its cell when it goes off (its look turning into 0x8c)
 # status <EFST id> <effect id>: what a status (ZC_MSG_STATE_CHANGE*) plays again and again on its unit while it's on
@@ -5970,3 +5974,265 @@ hitquake	8424	0	650
 skillwav	2350	effect\스윙댄스	0	listener
 skillwav	2351	effect\연인들을위한심포니	0	listener
 skillwav	2352	effect\AB_judex	0	listener
+# The Druid line (6524-6607), written by a generator from the data's ez2streffect.bson
+used	6524	caster	10100
+used	6525	caster	10101
+used	6526	target	10102
+used	6527	target	10103
+used	6528	caster	10104
+used	6528	target	10105
+used	6529	caster	10106
+used	6531	caster	10107
+used	6532	caster	10108
+aim	10109	0
+used	6533	caster	10109
+used	6534	target	10110
+used	6534	target	10111
+used	6535	caster	10112
+aim	10113	180
+used	6535	caster	10113
+used	6536	caster	10114
+used	6538	caster	10115
+used	6538	caster	10116
+used	6539	target	10117
+used	6540	target	10118
+used	6541	caster	10119
+used	6541	caster	10120
+aim	10121	180
+used	6542	caster	10121
+used	6543	target	10122
+used	6543	target	10123
+used	6544	caster	10124
+used	6544	caster	10125
+used	6545	target	10126
+used	6545	target	10127
+used	6546	target	10128
+used	6546	target	10129
+used	6547	target	10130
+used	6549	target	10131
+used	6550	target	10132
+used	6552	caster	10133
+used	6553	caster	10134
+aim	10135	0
+aim	10136	0
+used	6555	caster	10135
+used	6555	caster	10136
+used	6556	target	10137
+used	6556	target	10138
+used	6556	target	10139
+used	6556	target	10140
+used	6558	caster	10141
+used	6558	caster	10142
+used	6562	target	10143
+used	6563	caster	10144
+used	6564	caster	10145
+used	6567	target	10146
+level	6567	10146	1	6
+used	6567	target	10147
+level	6567	10147	1	6
+used	6567	target	10148
+level	6567	10148	7	99
+used	6567	target	10149
+level	6567	10149	7	99
+used	6568	target	10150
+level	6568	10150	1	6
+used	6568	target	10151
+level	6568	10151	1	6
+used	6568	target	10152
+level	6568	10152	7	99
+used	6568	target	10153
+level	6568	10153	7	99
+used	6569	target	10154
+used	6569	target	10155
+used	6573	target	10156
+used	6574	caster	10157
+used	6574	caster	10158
+used	6576	caster	10159
+used	6577	caster	10160
+used	6578	target	10161
+used	6579	caster	10162
+used	6580	caster	10163
+used	6581	target	10164
+used	6581	target	10165
+used	6582	target	10166
+used	6583	caster	10167
+used	6585	caster	10168
+aim	10169	0
+used	6586	caster	10169
+used	6587	target	10170
+used	6587	target	10171
+aim	10172	0
+used	6588	caster	10172
+aim	10173	0
+used	6589	caster	10173
+used	6590	target	10174
+used	6590	target	10175
+used	6591	caster	10176
+used	6591	caster	10177
+used	6591	target	10178
+used	6594	target	10179
+used	6594	target	10180
+used	6595	caster	10181
+used	6596	caster	10182
+used	6596	caster	10183
+aim	10184	180
+used	6597	caster	10184
+aim	10185	180
+used	6598	caster	10185
+used	6599	caster	10186
+used	6599	caster	10187
+used	6600	caster	10188
+used	6600	caster	10189
+used	6601	caster	10190
+used	6601	caster	10191
+wdelay	10192	250
+wdelay	10193	250
+used	6601	caster	10192
+used	6601	caster	10193
+used	6603	target	10194
+used	6603	target	10195
+used	6604	caster	10196
+used	6604	caster	10197
+used	6605	caster	10198
+used	6605	caster	10199
+used	6607	caster	10200
+ground	6551	ground	10201
+ground	6557	ground	10202
+level	6557	10202	1	5
+ground	6557	ground	10203
+level	6557	10203	1	5
+ground	6557	ground	10204
+level	6557	10204	6	99
+ground	6557	ground	10205
+level	6557	10205	6	99
+ground	6565	ground	10206
+ground	6565	ground	10207
+ground	6566	ground	10208
+ground	6566	ground	10209
+ground	6570	ground	10210
+ground	6570	ground	10211
+ground	6593	ground	10212
+ground	6602	ground	10213
+ground	6602	ground	10214
+hit	6526	10215	-1
+hit	6527	10215	-1
+hit	6528	10215	-1
+hit	6549	10215	-1
+hit	6550	10215	-1
+hit	6551	10215	-1
+hit	6552	10215	10216
+hit	6578	10215	-1
+hit	6579	10215	-1
+hit	6580	10215	-1
+hit	6581	10215	-1
+hit	6582	10215	-1
+hit	6533	10217	-1
+hit	6534	10217	-1
+hit	6535	10217	-1
+hit	6555	10217	-1
+hit	6556	10217	-1
+hit	6557	10217	-1
+hit	6558	10217	-1
+hit	6586	10217	-1
+hit	6588	10217	-1
+hit	6589	10217	-1
+hit	6590	10217	-1
+hit	6539	10218	-1
+hit	6540	10218	-1
+hit	6561	10218	-1
+hit	6562	10218	-1
+hit	6592	10218	-1
+hit	6593	10218	-1
+hit	6594	10218	-1
+hit	6595	10218	-1
+hit	6596	10218	-1
+hit	6542	10219	-1
+hit	6543	10220	-1
+hit	6563	10221	-1
+hit	6565	10221	-1
+hit	6567	10221	-1
+hit	6597	10221	-1
+hit	6599	10221	-1
+hit	6564	10222	-1
+hit	6566	10222	-1
+hit	6568	10222	-1
+hit	6598	10222	-1
+hit	6600	10222	-1
+cast	6539	-1
+cast	6539	10223
+cast	6539	10224
+cast	6540	-1
+cast	6540	10223
+cast	6540	10224
+cast	6561	-1
+cast	6561	10223
+cast	6561	10224
+cast	6562	-1
+cast	6562	10223
+cast	6562	10224
+cast	6592	-1
+cast	6592	10223
+cast	6592	10224
+cast	6594	-1
+cast	6594	10223
+cast	6594	10224
+cast	6595	-1
+cast	6595	10223
+cast	6595	10224
+cast	6596	-1
+cast	6596	10223
+cast	6596	10224
+cast	6563	-1
+cast	6563	10225
+cast	6564	-1
+cast	6564	10225
+cast	6565	-1
+cast	6565	10225
+cast	6566	-1
+cast	6566	10225
+cast	6567	-1
+cast	6567	10225
+cast	6568	-1
+cast	6568	10225
+cast	6597	-1
+cast	6597	10225
+cast	6598	-1
+cast	6598	10225
+cast	6599	-1
+cast	6599	10225
+cast	6600	-1
+cast	6600	10225
+cast	6590	-1
+cast	6590	10226
+cast	6607	-1
+status	1693	10227
+status	1693	10228
+status	1702	10229
+status	1702	10230
+status	1703	10231
+status	1703	10232
+status	1704	10233
+status	1704	10234
+status	1696	10235
+count	1695	1	10236
+count	1695	2	10237
+count	1695	3	10238
+count	1695	4	10239
+count	1695	5	10240
+count	1695	6	10241
+count	1697	1	10242
+count	1697	2	10243
+count	1697	3	10244
+count	1697	4	10245
+count	1697	5	10246
+count	1697	6	10247
+count	1697	7	10248
+count	1697	8	10249
+count	1697	9	10250
+count	1697	10	10251
+count	1697	11	10252
+count	1697	12	10253
+ends	1675	10254
+ends	1680	10254
+unit	313	10098
+unit	314	10099

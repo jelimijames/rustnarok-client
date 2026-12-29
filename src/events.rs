@@ -3993,7 +3993,11 @@ impl App {
                         if let Some(sub) = effects::tetra_sub(skill) {
                             game.tetra_subs(gpu, grf, table, sub, target);
                         }
-                        for &(who, effect) in used {
+                        for &(who, effect) in used.iter().filter(|(_, effect)| table.at_level(skill, *effect, amount)) {
+                            if let Some(art) = table.aim(effect) {
+                                game.turned_world(gpu, grf, table, effect, art, source, target);
+                                continue;
+                            }
                             // What lands at the target (Pang Voice's ring, Wink of Charm's heart) is aimed from the caster.
                             if effects::AIMED.contains(&effect) {
                                 game.aimed(gpu, grf, table, effect, source, target, 1);
@@ -4037,7 +4041,9 @@ impl App {
                 // At the cell or on the caster; a skill the table lacks: its effect at the cell and on the caster.
                 match (table.ground(skill), gpu) {
                     (Some(ground), Some(gpu)) => {
-                        for &(who, effect) in ground {
+                        // Terra Wave's steps come with no caster; the cast's own packet shows nothing.
+                        let shown = skill != crate::world_fx::druid::TERRA_WAVE_SKILL || source == 0;
+                        for &(who, effect) in ground.iter().filter(|(_, effect)| shown && table.at_level(skill, *effect, i32::from(level as i16))) {
                             let effect = effects::storm_gust_effect(skill, effect, game.effects.min);
                             match who {
                                 effects::Who::Caster => {
@@ -4187,8 +4193,11 @@ impl App {
                     }
                 }
             }
-            MapEvent::StatusIcon { kind, id, on, left_ms, value, .. } => {
+            MapEvent::StatusIcon { kind, id, on, left_ms, value, count, .. } => {
                 game.status_loop(gpu, grf, table, id, kind, on, i64::from(value));
+                if on && let (Some(gpu), Some(effect)) = (gpu, table.counted(kind, count)) {
+                    game.status_count(gpu, grf, table, id, kind, effect);
+                }
                 // ChangeSize's percent multiplies the size table when the status is on.
                 if kind == actor::CHANGE_SIZE || kind == actor::CHANGE_SIZE_MONSTER {
                     let actor = if id == game.account_id { Some(&mut game.player) } else { game.units.get_mut(&id) };

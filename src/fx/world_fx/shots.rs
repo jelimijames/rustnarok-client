@@ -122,8 +122,13 @@ fn part(file: &str, min: bool, looped: bool, floor: bool, assets: &mut dyn Asset
 
 /// The screen turn (`aim_turn`) from `from` to `to`, both in the world.
 fn turn_toward(from: Vector, to: Vector, scene: &Scene) -> f32 {
+    turn_on_screen(from, to, scene.right, scene.up)
+}
+
+/// The same with the camera's right and up given.
+pub fn turn_on_screen(from: Vector, to: Vector, right: Vector, up: Vector) -> f32 {
     let step = sub(to, from);
-    aim_turn([0.0; 2], [dot(step, scene.right), -dot(step, scene.up)])
+    aim_turn([0.0; 2], [dot(step, right), -dot(step, up)])
 }
 
 /// A point moved `up` along the camera's up: the same on the screen at any latitude.
