@@ -1550,7 +1550,7 @@ impl App {
             // The passive tree's state comes as chat; the window takes it instead of the log.
             MapEvent::Chat { message, .. } if passive_tree::State::read(&message).is_some() => {
                 let (state, open) = passive_tree::State::read(&message).unwrap();
-                game.passive_tree.state = Some(state);
+                game.passive_tree.set_state(state);
                 if open {
                     game.passive_tree.show();
                 }

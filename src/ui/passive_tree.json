@@ -1,5 +1,4 @@
 {
- "points_per_level": 5,
  "stats": {
   "melee": "ดาเมจใกล้ %",
   "ranged": "ดาเมจไกล %",
@@ -68,7 +67,8 @@
    "at": [
     0.0,
     -75.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 2,
@@ -86,7 +86,8 @@
    "at": [
     0.0,
     -120.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 3,
@@ -105,7 +106,8 @@
    "at": [
     0.0,
     -165.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 4,
@@ -124,7 +126,8 @@
    "at": [
     -64.3,
     -210.4
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 5,
@@ -143,7 +146,8 @@
    "at": [
     64.3,
     -210.4
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 6,
@@ -163,7 +167,8 @@
    "at": [
     0.0,
     -275.0
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 7,
@@ -181,7 +186,8 @@
    "at": [
     0.0,
     -322.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 8,
@@ -199,7 +205,8 @@
    "at": [
     0.0,
     -370.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 9,
@@ -217,7 +224,8 @@
    "at": [
     65.0,
     -37.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 10,
@@ -235,7 +243,8 @@
    "at": [
     103.9,
     -60.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 11,
@@ -254,7 +263,8 @@
    "at": [
     142.9,
     -82.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 12,
@@ -273,7 +283,8 @@
    "at": [
     150.0,
     -160.9
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 13,
@@ -292,7 +303,8 @@
    "at": [
     214.4,
     -49.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 14,
@@ -312,7 +324,8 @@
    "at": [
     238.2,
     -137.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 15,
@@ -330,7 +343,8 @@
    "at": [
     278.9,
     -161.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 16,
@@ -348,7 +362,8 @@
    "at": [
     320.4,
     -185.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 17,
@@ -366,7 +381,8 @@
    "at": [
     65.0,
     37.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 18,
@@ -384,7 +400,8 @@
    "at": [
     103.9,
     60.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 19,
@@ -403,7 +420,8 @@
    "at": [
     142.9,
     82.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 20,
@@ -422,7 +440,8 @@
    "at": [
     214.4,
     49.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 21,
@@ -441,7 +460,8 @@
    "at": [
     150.0,
     160.9
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 22,
@@ -461,7 +481,8 @@
    "at": [
     238.2,
     137.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 23,
@@ -479,7 +500,8 @@
    "at": [
     278.9,
     161.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 24,
@@ -497,7 +519,8 @@
    "at": [
     320.4,
     185.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 25,
@@ -515,7 +538,8 @@
    "at": [
     0.0,
     75.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 26,
@@ -533,7 +557,8 @@
    "at": [
     0.0,
     120.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 27,
@@ -552,7 +577,8 @@
    "at": [
     0.0,
     165.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 28,
@@ -571,7 +597,8 @@
    "at": [
     64.3,
     210.4
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 29,
@@ -590,7 +617,8 @@
    "at": [
     -64.3,
     210.4
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 30,
@@ -610,7 +638,8 @@
    "at": [
     0.0,
     275.0
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 31,
@@ -628,7 +657,8 @@
    "at": [
     0.0,
     322.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 32,
@@ -646,7 +676,8 @@
    "at": [
     0.0,
     370.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 33,
@@ -664,7 +695,8 @@
    "at": [
     -65.0,
     37.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 34,
@@ -682,7 +714,8 @@
    "at": [
     -103.9,
     60.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 35,
@@ -701,7 +734,8 @@
    "at": [
     -142.9,
     82.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 36,
@@ -720,7 +754,8 @@
    "at": [
     -150.0,
     160.9
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 37,
@@ -739,7 +774,8 @@
    "at": [
     -214.4,
     49.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 38,
@@ -759,7 +795,8 @@
    "at": [
     -238.2,
     137.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 39,
@@ -777,7 +814,8 @@
    "at": [
     -278.9,
     161.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 40,
@@ -795,7 +833,8 @@
    "at": [
     -320.4,
     185.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 41,
@@ -813,7 +852,8 @@
    "at": [
     -65.0,
     -37.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 42,
@@ -831,7 +871,8 @@
    "at": [
     -103.9,
     -60.0
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 43,
@@ -850,7 +891,8 @@
    "at": [
     -142.9,
     -82.5
-   ]
+   ],
+   "gate": 0
   },
   {
    "id": 44,
@@ -869,7 +911,8 @@
    "at": [
     -214.4,
     -49.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 45,
@@ -888,7 +931,8 @@
    "at": [
     -150.0,
     -160.9
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 46,
@@ -909,7 +953,8 @@
    "at": [
     -238.2,
     -137.5
-   ]
+   ],
+   "gate": 5
   },
   {
    "id": 47,
@@ -927,7 +972,8 @@
    "at": [
     -278.9,
     -161.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 48,
@@ -945,7 +991,8 @@
    "at": [
     -320.4,
     -185.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 49,
@@ -965,7 +1012,8 @@
    "at": [
     -74.7,
     -423.5
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 50,
@@ -984,7 +1032,8 @@
    "at": [
     74.7,
     -423.5
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 51,
@@ -1004,7 +1053,8 @@
    "at": [
     372.4,
     -215.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 52,
@@ -1022,7 +1072,8 @@
    "at": [
     372.4,
     215.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 53,
@@ -1040,7 +1091,8 @@
    "at": [
     74.7,
     423.5
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 54,
@@ -1058,7 +1110,8 @@
    "at": [
     -74.7,
     423.5
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 55,
@@ -1077,7 +1130,8 @@
    "at": [
     -372.4,
     215.0
-   ]
+   ],
+   "gate": 6
   },
   {
    "id": 56,
@@ -1098,6 +1152,1284 @@
    "at": [
     -372.4,
     -215.0
+   ],
+   "gate": 6
+  }
+ ],
+ "rings": [
+  "Swordman",
+  "Knight",
+  "Lord Knight",
+  "Rune Knight",
+  "Dragon Knight"
+ ],
+ "gates": [
+  "คลาส 1",
+  "Knight Lv 40",
+  "Lord Knight Lv 80",
+  "Rune Knight Lv 100",
+  "Dragon Knight Lv 200",
+  "Lv 40",
+  "Lv 60"
+ ],
+ "radius": [
+  520,
+  630,
+  740,
+  850,
+  960
+ ],
+ "sectors": [
+  "ดาบ",
+  "หอก",
+  "มังกร",
+  "ศึก",
+  "ชีวิต"
+ ],
+ "key_cost": 3,
+ "key_limit": 2,
+ "skills": [
+  {
+   "id": 57,
+   "skill": "SM_SWORD",
+   "sid": 2,
+   "name": "Sword Mastery",
+   "ring": 0,
+   "sector": 0,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "ดาบมือเดียว: ATK +2%",
+   "a": "ดาบมือเดียว: ความเร็วโจมตี +5%",
+   "b": "ดาบมือเดียว: CRI +10",
+   "near": [
+    0,
+    58,
+    66,
+    67
+   ],
+   "at": [
+    -217.7,
+    -472.2
+   ]
+  },
+  {
+   "id": 58,
+   "skill": "SM_TWOHAND",
+   "sid": 3,
+   "name": "Two-Handed Sword Mastery",
+   "ring": 0,
+   "sector": 0,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "ดาบสองมือ: ATK +2%",
+   "a": "ดาบสองมือ: ดาเมจคริ +8%",
+   "b": "ดาบสองมือ: เจาะ DEF 10%",
+   "near": [
+    0,
+    57,
+    59,
+    68
+   ],
+   "at": [
+    -74.6,
+    -514.6
+   ]
+  },
+  {
+   "id": 59,
+   "skill": "SM_BASH",
+   "sid": 5,
+   "name": "Bash",
+   "ring": 0,
+   "sector": 0,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "Bash แรงขึ้น 8% และโตตามเลเวล (+2,620% ที่ Lv 260)",
+   "a": "Bash โตตามเลเวลอีก +1,990% ที่ Lv 260",
+   "b": "Bash มีโอกาส 10% ร่าย Bowling Bash ต่อ (ต้องเรียนไว้)",
+   "near": [
+    0,
+    58,
+    60
+   ],
+   "at": [
+    74.6,
+    -514.6
+   ]
+  },
+  {
+   "id": 60,
+   "skill": "SM_FATALBLOW",
+   "sid": 145,
+   "name": "Fatal Blow",
+   "ring": 0,
+   "sector": 0,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "Bash มีโอกาสสตัน 5%",
+   "a": "ดาเมจใส่มอนทั่วไป +5%",
+   "b": "Bash ใช้ SP -50%",
+   "near": [
+    0,
+    59,
+    69,
+    70,
+    71,
+    72
+   ],
+   "at": [
+    217.7,
+    -472.2
+   ]
+  },
+  {
+   "id": 61,
+   "skill": "SM_MAGNUM",
+   "sid": 7,
+   "name": "Magnum Break",
+   "ring": 0,
+   "sector": 2,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "Magnum Break แรงขึ้น 8% และโตตามเลเวล (+12,227% ที่ Lv 260)",
+   "a": "Magnum Break โตตามเลเวลอีก +9,195% ที่ Lv 260",
+   "b": "คูลดาวน์ Magnum Break -0.5 วิ",
+   "near": [
+    0,
+    73,
+    74,
+    75,
+    76
+   ],
+   "at": [
+    305.6,
+    420.7
+   ]
+  },
+  {
+   "id": 62,
+   "skill": "SM_PROVOKE",
+   "sid": 6,
+   "name": "Provoke",
+   "ring": 0,
+   "sector": 3,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "เจาะ DEF มอนทั่วไป 3%",
+   "a": "ดาเมจใส่บอส +3%",
+   "b": "ลดดาเมจจากมอนทั่วไป 4%",
+   "near": [
+    0,
+    63,
+    77
+   ],
+   "at": [
+    -211.5,
+    475.0
+   ]
+  },
+  {
+   "id": 63,
+   "skill": "SM_AUTOBERSERK",
+   "sid": 146,
+   "name": "Auto Berserk",
+   "ring": 0,
+   "sector": 3,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "HP ต่ำกว่า 25%: ATK +5%",
+   "a": "HP ต่ำกว่า 40%: ATK +8%",
+   "b": "HP ต่ำกว่า 40%: ลดดาเมจ 10%",
+   "near": [
+    0,
+    62,
+    64,
+    78
+   ],
+   "at": [
+    -386.4,
+    347.9
+   ]
+  },
+  {
+   "id": 64,
+   "skill": "SM_RECOVERY",
+   "sid": 4,
+   "name": "Increase HP Recovery",
+   "ring": 0,
+   "sector": 4,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "ฟื้น HP +15%",
+   "a": "ไอเทมฟื้น HP แรงขึ้น 20%",
+   "b": "ฆ่ามอนระยะใกล้แล้วฟื้น HP 1%",
+   "near": [
+    0,
+    63,
+    65
+   ],
+   "at": [
+    -518.7,
+    36.3
+   ]
+  },
+  {
+   "id": 65,
+   "skill": "SM_MOVINGRECOVERY",
+   "sid": 144,
+   "name": "Moving HP-Recovery",
+   "ring": 0,
+   "sector": 4,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "MaxHP +1%",
+   "a": "ฟื้น HP 1% ทุก 10 วิ",
+   "b": "FLEE +15",
+   "near": [
+    0,
+    64,
+    66,
+    85
+   ],
+   "at": [
+    -494.5,
+    -160.7
+   ]
+  },
+  {
+   "id": 66,
+   "skill": "SM_ENDURE",
+   "sid": 8,
+   "name": "Endure",
+   "ring": 0,
+   "sector": 4,
+   "ranks": 3,
+   "cost": 1,
+   "rank": "MDEF +3",
+   "a": "คูลดาวน์ Endure -3 วิ",
+   "b": "ขณะบัฟ: ลดดาเมจ 5%",
+   "near": [
+    0,
+    65,
+    57
+   ],
+   "at": [
+    -398.3,
+    -334.2
+   ]
+  },
+  {
+   "id": 67,
+   "skill": "KN_BOWLINGBASH",
+   "sid": 62,
+   "name": "Bowling Bash",
+   "ring": 1,
+   "sector": 0,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Bowling Bash แรงขึ้น 8% และโตตามเลเวล (+2,186% ที่ Lv 260)",
+   "a": "Bowling Bash โตตามเลเวลอีก +2,211% ที่ Lv 260",
+   "b": "คูลดาวน์ Bowling Bash -0.3 วิ",
+   "near": [
+    57,
+    68,
+    79
+   ],
+   "at": [
+    -236.0,
+    -584.1
+   ]
+  },
+  {
+   "id": 68,
+   "skill": "KN_TWOHANDQUICKEN",
+   "sid": 60,
+   "name": "Twohand Quicken",
+   "ring": 1,
+   "sector": 0,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ดาบสองมือ: ความเร็วโจมตี +2%",
+   "a": "ขณะบัฟ: ดาเมจคริ +10%",
+   "b": "ขณะบัฟ: ดีเลย์สกิล -8%",
+   "near": [
+    58,
+    67,
+    69,
+    80
+   ],
+   "at": [
+    0.0,
+    -630.0
+   ]
+  },
+  {
+   "id": 69,
+   "skill": "KN_ONEHAND",
+   "sid": 495,
+   "name": "Onehand Quicken",
+   "ring": 1,
+   "sector": 0,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ดาบมือเดียว: ความเร็วโจมตี +2%",
+   "a": "ขณะบัฟ: ดาเมจใกล้ +8%",
+   "b": "ขณะบัฟ: CRI +15",
+   "near": [
+    60,
+    68,
+    70,
+    81
+   ],
+   "at": [
+    236.0,
+    -584.1
+   ]
+  },
+  {
+   "id": 70,
+   "skill": "KN_SPEARMASTERY",
+   "sid": 55,
+   "name": "Spear Mastery",
+   "ring": 1,
+   "sector": 1,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "หอก: ATK +2%",
+   "a": "หอก: ดาเมจใส่ตัวใหญ่ +10%",
+   "b": "หอก: เจาะ DEF 10%",
+   "near": [
+    60,
+    69,
+    71
+   ],
+   "at": [
+    450.1,
+    -440.8
+   ]
+  },
+  {
+   "id": 71,
+   "skill": "KN_PIERCE",
+   "sid": 56,
+   "name": "Pierce",
+   "ring": 1,
+   "sector": 1,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Pierce แรงขึ้น 8% และโตตามเลเวล (+1,865% ที่ Lv 260)",
+   "a": "Pierce โตตามเลเวลอีก +1,890% ที่ Lv 260",
+   "b": "Pierce มีโอกาส 8% ร่าย Spiral Pierce ต่อ (ต้องเรียนไว้)",
+   "near": [
+    60,
+    70,
+    72,
+    82
+   ],
+   "at": [
+    538.9,
+    -326.4
+   ]
+  },
+  {
+   "id": 72,
+   "skill": "KN_BRANDISHSPEAR",
+   "sid": 57,
+   "name": "Brandish Spear",
+   "ring": 1,
+   "sector": 1,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Brandish Spear แรงขึ้น 8% และโตตามเลเวล (+1,234% ที่ Lv 260)",
+   "a": "Brandish Spear โตตามเลเวลอีก +1,259% ที่ Lv 260",
+   "b": "คูลดาวน์ Brandish Spear -0.3 วิ",
+   "near": [
+    60,
+    71,
+    73
+   ],
+   "at": [
+    599.2,
+    -194.7
+   ]
+  },
+  {
+   "id": 73,
+   "skill": "KN_SPEARSTAB",
+   "sid": 58,
+   "name": "Spear Stab",
+   "ring": 1,
+   "sector": 1,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Spear Stab แรงขึ้น 8% และโตตามเลเวล (+1,460% ที่ Lv 260)",
+   "a": "Spear Stab โตตามเลเวลอีก +1,485% ที่ Lv 260",
+   "b": "Spear Stab ใช้ SP -50%",
+   "near": [
+    61,
+    72,
+    74,
+    83
+   ],
+   "at": [
+    627.8,
+    -52.7
+   ]
+  },
+  {
+   "id": 74,
+   "skill": "KN_SPEARBOOMERANG",
+   "sid": 59,
+   "name": "Spear Boomerang",
+   "ring": 1,
+   "sector": 1,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Spear Boomerang แรงขึ้น 8% และโตตามเลเวล (+3,665% ที่ Lv 260)",
+   "a": "Spear Boomerang โตตามเลเวลอีก +3,690% ที่ Lv 260",
+   "b": "ดีเลย์ Spear Boomerang -0.5 วิ",
+   "near": [
+    61,
+    73,
+    75
+   ],
+   "at": [
+    623.2,
+    92.0
+   ]
+  },
+  {
+   "id": 75,
+   "skill": "KN_RIDING",
+   "sid": 63,
+   "name": "Peco Peco Riding",
+   "ring": 1,
+   "sector": 2,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ขณะขี่: ดาเมจใกล้ +1%",
+   "a": "ขณะขี่: น้ำหนักที่แบกได้ +2000",
+   "b": "ขณะขี่: MaxHP +6%",
+   "near": [
+    61,
+    74,
+    76,
+    91,
+    92,
+    93
+   ],
+   "at": [
+    468.2,
+    421.6
+   ]
+  },
+  {
+   "id": 76,
+   "skill": "KN_CAVALIERMASTERY",
+   "sid": 64,
+   "name": "Cavalier Mastery",
+   "ring": 1,
+   "sector": 2,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ขณะขี่: ความเร็วโจมตี +2%",
+   "a": "ขณะขี่: ดีเลย์สกิล -6%",
+   "b": "ขณะขี่: FLEE +25",
+   "near": [
+    61,
+    75,
+    77,
+    94,
+    95
+   ],
+   "at": [
+    256.2,
+    575.5
+   ]
+  },
+  {
+   "id": 77,
+   "skill": "KN_AUTOCOUNTER",
+   "sid": 61,
+   "name": "Counter Attack",
+   "ring": 1,
+   "sector": 3,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ลดดาเมจใกล้ 1%",
+   "a": "โดนตีใกล้ 5% ร่าย Bash สวน",
+   "b": "สะท้อนดาเมจใกล้ 8%",
+   "near": [
+    62,
+    76,
+    78,
+    84
+   ],
+   "at": [
+    -256.2,
+    575.5
+   ]
+  },
+  {
+   "id": 78,
+   "skill": "KN_CHARGEATK",
+   "sid": 1001,
+   "name": "Charge Attack",
+   "ring": 1,
+   "sector": 3,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Charge Attack แรงขึ้น 8% และโตตามเลเวล (+949% ที่ Lv 260)",
+   "a": "Charge Attack โตตามเลเวลอีก +974% ที่ Lv 260",
+   "b": "Charge Attack มีโอกาสสตัน 15%",
+   "near": [
+    63,
+    77
+   ],
+   "at": [
+    -468.2,
+    421.6
+   ]
+  },
+  {
+   "id": 79,
+   "skill": "LK_AURABLADE",
+   "sid": 355,
+   "name": "Aura Blade",
+   "ring": 2,
+   "sector": 0,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ATK +1%",
+   "a": "ขณะบัฟ: ดาเมจใกล้ +8%",
+   "b": "ขณะบัฟ: เจาะ RES 8%",
+   "near": [
+    67,
+    80,
+    85,
+    86
+   ],
+   "at": [
+    -277.2,
+    -686.1
+   ]
+  },
+  {
+   "id": 80,
+   "skill": "LK_PARRYING",
+   "sid": 356,
+   "name": "Parrying",
+   "ring": 2,
+   "sector": 0,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ลดดาเมจใกล้ 1%",
+   "a": "ขณะบัฟ: ลดดาเมจใกล้ 8%",
+   "b": "ขณะบัฟ: FLEE +40",
+   "near": [
+    68,
+    79,
+    81,
+    87
+   ],
+   "at": [
+    0.0,
+    -740.0
+   ]
+  },
+  {
+   "id": 81,
+   "skill": "LK_HEADCRUSH",
+   "sid": 398,
+   "name": "Traumatic Blow",
+   "ring": 2,
+   "sector": 0,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Traumatic Blow แรงขึ้น 8% และโตตามเลเวล (+2,387% ที่ Lv 260)",
+   "a": "Traumatic Blow โตตามเลเวลอีก +2,412% ที่ Lv 260",
+   "b": "Traumatic Blow มีโอกาสทำให้เลือดไหล 20%",
+   "near": [
+    69,
+    80,
+    82,
+    88
+   ],
+   "at": [
+    277.2,
+    -686.1
+   ]
+  },
+  {
+   "id": 82,
+   "skill": "LK_SPIRALPIERCE",
+   "sid": 397,
+   "name": "Spiral Pierce",
+   "ring": 2,
+   "sector": 1,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Spiral Pierce แรงขึ้น 8% และโตตามเลเวล (+524% ที่ Lv 260)",
+   "a": "Spiral Pierce โตตามเลเวลอีก +549% ที่ Lv 260",
+   "b": "ดีเลย์ Spiral Pierce -0.3 วิ",
+   "near": [
+    71,
+    81,
+    83,
+    89
+   ],
+   "at": [
+    640.9,
+    -370.0
+   ]
+  },
+  {
+   "id": 83,
+   "skill": "LK_JOINTBEAT",
+   "sid": 399,
+   "name": "Vital Strike",
+   "ring": 2,
+   "sector": 1,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "Vital Strike แรงขึ้น 8% และโตตามเลเวล (+5,802% ที่ Lv 260)",
+   "a": "Vital Strike โตตามเลเวลอีก +5,827% ที่ Lv 260",
+   "b": "ดีเลย์ Vital Strike -0.4 วิ",
+   "near": [
+    73,
+    82,
+    90
+   ],
+   "at": [
+    735.9,
+    -77.4
+   ]
+  },
+  {
+   "id": 84,
+   "skill": "LK_CONCENTRATION",
+   "sid": 357,
+   "name": "Concentration",
+   "ring": 2,
+   "sector": 3,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "HIT +8",
+   "a": "ขณะบัฟ: ATK +8%",
+   "b": "ขณะบัฟ: ลดดาเมจ 6%",
+   "near": [
+    77,
+    96
+   ],
+   "at": [
+    -435.0,
+    598.7
+   ]
+  },
+  {
+   "id": 85,
+   "skill": "LK_TENSIONRELAX",
+   "sid": 358,
+   "name": "Relax",
+   "ring": 2,
+   "sector": 4,
+   "ranks": 4,
+   "cost": 2,
+   "rank": "ฟื้น HP +15%, ฟื้น SP +15%",
+   "a": "ฟื้น SP 2% ทุก 10 วิ",
+   "b": "MaxSP +12%",
+   "near": [
+    65,
+    79,
+    97,
+    98
+   ],
+   "at": [
+    -703.8,
+    -228.7
+   ]
+  },
+  {
+   "id": 86,
+   "skill": "RK_ENCHANTBLADE",
+   "sid": 2001,
+   "name": "Enchant Blade",
+   "ring": 3,
+   "sector": 0,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "MATK +2%",
+   "a": "ขณะบัฟ: ดาเมจใกล้ +8%",
+   "b": "ขณะบัฟ: เวททุกธาตุ +10%",
+   "near": [
+    79,
+    87,
+    98,
+    99
+   ],
+   "at": [
+    -318.4,
+    -788.1
+   ]
+  },
+  {
+   "id": 87,
+   "skill": "RK_SONICWAVE",
+   "sid": 2002,
+   "name": "Sonic Wave",
+   "ring": 3,
+   "sector": 0,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Sonic Wave แรงขึ้น 8% และโตตามเลเวล (+134% ที่ Lv 260)",
+   "a": "Sonic Wave โตตามเลเวลอีก +192% ที่ Lv 260",
+   "b": "คูลดาวน์ Sonic Wave -0.4 วิ",
+   "near": [
+    80,
+    86,
+    88,
+    100
+   ],
+   "at": [
+    0.0,
+    -850.0
+   ]
+  },
+  {
+   "id": 88,
+   "skill": "RK_WINDCUTTER",
+   "sid": 2005,
+   "name": "Wind Cutter",
+   "ring": 3,
+   "sector": 0,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Wind Cutter แรงขึ้น 8% และโตตามเลเวล (+48% ที่ Lv 260)",
+   "a": "Wind Cutter โตตามเลเวลอีก +85% ที่ Lv 260",
+   "b": "Wind Cutter มีโอกาส 5% ร่าย Sonic Wave ต่อ (ต้องเรียนไว้)",
+   "near": [
+    81,
+    87,
+    89,
+    101
+   ],
+   "at": [
+    318.4,
+    -788.1
+   ]
+  },
+  {
+   "id": 89,
+   "skill": "RK_HUNDREDSPEAR",
+   "sid": 2004,
+   "name": "Hundred Spear",
+   "ring": 3,
+   "sector": 1,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Hundred Spear แรงขึ้น 8% และโตตามเลเวล (+621% ที่ Lv 260)",
+   "a": "Hundred Spear โตตามเลเวลอีก +801% ที่ Lv 260",
+   "b": "คูลดาวน์ Hundred Spear -0.6 วิ",
+   "near": [
+    82,
+    88,
+    90,
+    102
+   ],
+   "at": [
+    736.1,
+    -425.0
+   ]
+  },
+  {
+   "id": 90,
+   "skill": "RK_PHANTOMTHRUST",
+   "sid": 2020,
+   "name": "Phantom Thrust",
+   "ring": 3,
+   "sector": 1,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Phantom Thrust แรงขึ้น 8% และโตตามเลเวล (+548% ที่ Lv 260)",
+   "a": "Phantom Thrust โตตามเลเวลอีก +710% ที่ Lv 260",
+   "b": "Phantom Thrust มีโอกาส 15% ร่าย Pierce ต่อ (ต้องเรียนไว้)",
+   "near": [
+    83,
+    89,
+    91,
+    103
+   ],
+   "at": [
+    845.3,
+    -88.8
+   ]
+  },
+  {
+   "id": 91,
+   "skill": "RK_IGNITIONBREAK",
+   "sid": 2006,
+   "name": "Ignition Break",
+   "ring": 3,
+   "sector": 2,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Ignition Break แรงขึ้น 8% และโตตามเลเวล (+563% ที่ Lv 260)",
+   "a": "Ignition Break โตตามเลเวลอีก +728% ที่ Lv 260",
+   "b": "คูลดาวน์ Ignition Break -0.4 วิ",
+   "near": [
+    75,
+    90,
+    92
+   ],
+   "at": [
+    753.3,
+    393.8
+   ]
+  },
+  {
+   "id": 92,
+   "skill": "RK_DRAGONTRAINING",
+   "sid": 2007,
+   "name": "Dragon Training",
+   "ring": 3,
+   "sector": 2,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "ขณะขี่มังกร: MaxHP +1%",
+   "a": "ขณะขี่มังกร: Dragon Breath, Dragon Breath Water, Dragonic Breath แรงขึ้น 15%",
+   "b": "ขณะขี่มังกร: ลดดาเมจ 6%",
+   "near": [
+    75,
+    91,
+    93,
+    104
+   ],
+   "at": [
+    643.4,
+    555.4
+   ]
+  },
+  {
+   "id": 93,
+   "skill": "RK_DRAGONBREATH",
+   "sid": 2008,
+   "name": "Dragon Breath",
+   "ring": 3,
+   "sector": 2,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Dragon Breath แรงขึ้น 8% และโตตามเลเวล (+251% ที่ Lv 260)",
+   "a": "Dragon Breath โตตามเลเวลอีก +339% ที่ Lv 260",
+   "b": "เวลาร่าย Dragon Breath -1 วิ",
+   "near": [
+    75,
+    92,
+    94
+   ],
+   "at": [
+    499.6,
+    687.7
+   ]
+  },
+  {
+   "id": 94,
+   "skill": "RK_DRAGONBREATH_WATER",
+   "sid": 5004,
+   "name": "Dragon Breath Water",
+   "ring": 3,
+   "sector": 2,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Dragon Breath Water แรงขึ้น 8% และโตตามเลเวล (+251% ที่ Lv 260)",
+   "a": "Dragon Breath Water โตตามเลเวลอีก +339% ที่ Lv 260",
+   "b": "ดีเลย์ Dragon Breath Water -0.5 วิ",
+   "near": [
+    76,
+    93,
+    95,
+    105
+   ],
+   "at": [
+    329.4,
+    783.6
+   ]
+  },
+  {
+   "id": 95,
+   "skill": "RK_DRAGONHOWLING",
+   "sid": 2009,
+   "name": "Dragon Howling",
+   "ring": 3,
+   "sector": 2,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "ลดดาเมจเวท 1%",
+   "a": "คูลดาวน์ Dragon Howling -4 วิ",
+   "b": "ดาเมจใส่มอนทั่วไป +6%",
+   "near": [
+    76,
+    94,
+    96
+   ],
+   "at": [
+    141.8,
+    838.1
+   ]
+  },
+  {
+   "id": 96,
+   "skill": "RK_DEATHBOUND",
+   "sid": 2003,
+   "name": "Death Bound",
+   "ring": 3,
+   "sector": 3,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "Death Bound แรงขึ้น 40%",
+   "a": "คูลดาวน์ Death Bound -1 วิ",
+   "b": "ลดดาเมจจากบอส 5%",
+   "near": [
+    84,
+    95,
+    106,
+    107,
+    108,
+    109,
+    110
+   ],
+   "at": [
+    -499.6,
+    687.7
+   ]
+  },
+  {
+   "id": 97,
+   "skill": "RK_RUNEMASTERY",
+   "sid": 2010,
+   "name": "Rune Mastery",
+   "ring": 3,
+   "sector": 4,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "ทุกสเตตัส +2",
+   "a": "ทุก Trait +4",
+   "b": "MaxHP +8%",
+   "near": [
+    85,
+    98,
+    111
+   ],
+   "at": [
+    -845.3,
+    -88.8
+   ]
+  },
+  {
+   "id": 98,
+   "skill": "ALL_FULL_THROTTLE",
+   "sid": 5014,
+   "name": "Full Throttle",
+   "ring": 3,
+   "sector": 4,
+   "ranks": 5,
+   "cost": 3,
+   "rank": "MaxSP +2%",
+   "a": "คูลดาวน์ Full Throttle -15 นาที",
+   "b": "ขณะบัฟ: ดีเลย์สกิล -15%",
+   "near": [
+    85,
+    97,
+    86
+   ],
+   "at": [
+    -736.1,
+    -425.0
+   ]
+  },
+  {
+   "id": 99,
+   "skill": "DK_STORMSLASH",
+   "sid": 5213,
+   "name": "Storm Slash",
+   "ring": 4,
+   "sector": 0,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Storm Slash แรงขึ้น 1%",
+   "a": "Storm Slash แรงขึ้น 8%",
+   "b": "Storm Slash มีโอกาส 15% ร่าย Wind Cutter ต่อ (ต้องเรียนไว้)",
+   "near": [
+    86,
+    100,
+    111
+   ],
+   "at": [
+    -359.6,
+    -890.1
+   ]
+  },
+  {
+   "id": 100,
+   "skill": "DK_HACKANDSLASHER",
+   "sid": 5208,
+   "name": "Hack And Slasher",
+   "ring": 4,
+   "sector": 0,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Hack And Slasher แรงขึ้น 4%",
+   "a": "Hack And Slasher แรงขึ้น 15%",
+   "b": "คูลดาวน์ Hack And Slasher -0.15 วิ",
+   "near": [
+    87,
+    99,
+    101
+   ],
+   "at": [
+    0.0,
+    -960.0
+   ]
+  },
+  {
+   "id": 101,
+   "skill": "DK_TWOHANDDEF",
+   "sid": 5207,
+   "name": "Two Hand Def",
+   "ring": 4,
+   "sector": 0,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "อาวุธสองมือ: ลดดาเมจ 1%",
+   "a": "อาวุธสองมือ: ลดดาเมจจากบอส 6%",
+   "b": "อาวุธสองมือ: P.ATK +10",
+   "near": [
+    88,
+    100,
+    102
+   ],
+   "at": [
+    359.6,
+    -890.1
+   ]
+  },
+  {
+   "id": 102,
+   "skill": "DK_CHARGINGPIERCE",
+   "sid": 5206,
+   "name": "Charging Pierce",
+   "ring": 4,
+   "sector": 1,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "P.ATK +2",
+   "a": "คูลดาวน์ Charging Pierce -15 วิ",
+   "b": "ขณะบัฟ: Dragonic Pierce แรงขึ้น 15%",
+   "near": [
+    89,
+    101,
+    103
+   ],
+   "at": [
+    831.4,
+    -480.0
+   ]
+  },
+  {
+   "id": 103,
+   "skill": "DK_DRAGONIC_PIERCE",
+   "sid": 6502,
+   "name": "Dragonic Pierce",
+   "ring": 4,
+   "sector": 1,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Dragonic Pierce แรงขึ้น 15%",
+   "a": "Dragonic Pierce แรงขึ้น 25%",
+   "b": "ดีเลย์ Dragonic Pierce -0.2 วิ",
+   "near": [
+    90,
+    102,
+    104
+   ],
+   "at": [
+    954.7,
+    -100.3
+   ]
+  },
+  {
+   "id": 104,
+   "skill": "DK_DRAGONIC_BREATH",
+   "sid": 6001,
+   "name": "Dragonic Breath",
+   "ring": 4,
+   "sector": 2,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Dragonic Breath แรงขึ้น 8%",
+   "a": "Dragonic Breath แรงขึ้น 20%",
+   "b": "เวลาร่าย Dragonic Breath -0.7 วิ",
+   "near": [
+    92,
+    103,
+    105
+   ],
+   "at": [
+    713.4,
+    642.4
+   ]
+  },
+  {
+   "id": 105,
+   "skill": "DK_DRAGONIC_AURA",
+   "sid": 5210,
+   "name": "Dragonic Aura",
+   "ring": 4,
+   "sector": 2,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Dragonic Aura แรงขึ้น 8%",
+   "a": "Dragonic Aura แรงขึ้น 40%",
+   "b": "คูลดาวน์ Dragonic Aura -15 วิ",
+   "near": [
+    94,
+    104,
+    106
+   ],
+   "at": [
+    390.5,
+    877.0
+   ]
+  },
+  {
+   "id": 106,
+   "skill": "DK_SERVANTWEAPON",
+   "sid": 5201,
+   "name": "Servant Weapon",
+   "ring": 4,
+   "sector": 3,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Servant Weapon แรงขึ้น 10%",
+   "a": "Servant Weapon แรงขึ้น 25%",
+   "b": "คูลดาวน์ Servant Weapon -15 วิ",
+   "near": [
+    96,
+    105,
+    107
+   ],
+   "at": [
+    -160.1,
+    946.6
+   ]
+  },
+  {
+   "id": 107,
+   "skill": "DK_SERVANT_W_SIGN",
+   "sid": 5203,
+   "name": "Servant Weapon Sign",
+   "ring": 4,
+   "sector": 3,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "ดาเมจใส่บอส +1%",
+   "a": "Servant Weapon, Servant Phantom, Servant Demolition แรงขึ้น 12%",
+   "b": "เจาะ RES 8%",
+   "near": [
+    96,
+    106,
+    108
+   ],
+   "at": [
+    -372.0,
+    885.0
+   ]
+  },
+  {
+   "id": 108,
+   "skill": "DK_SERVANT_W_PHANTOM",
+   "sid": 5204,
+   "name": "Servant Phantom",
+   "ring": 4,
+   "sector": 3,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Servant Phantom แรงขึ้น 10%",
+   "a": "Servant Phantom แรงขึ้น 25%",
+   "b": "คูลดาวน์ Servant Phantom -0.1 วิ",
+   "near": [
+    96,
+    107,
+    109
+   ],
+   "at": [
+    -564.3,
+    776.7
+   ]
+  },
+  {
+   "id": 109,
+   "skill": "DK_SERVANT_W_DEMOL",
+   "sid": 5205,
+   "name": "Servant Demolition",
+   "ring": 4,
+   "sector": 3,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Servant Demolition แรงขึ้น 10%",
+   "a": "Servant Demolition แรงขึ้น 25%",
+   "b": "คูลดาวน์ Servant Demolition -0.1 วิ",
+   "near": [
+    96,
+    108,
+    110
+   ],
+   "at": [
+    -726.7,
+    627.3
+   ]
+  },
+  {
+   "id": 110,
+   "skill": "DK_MADNESS_CRUSHER",
+   "sid": 5211,
+   "name": "Madness Crusher",
+   "ring": 4,
+   "sector": 3,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "Madness Crusher แรงขึ้น 8%",
+   "a": "Madness Crusher แรงขึ้น 20%",
+   "b": "ดีเลย์ Madness Crusher -0.15 วิ",
+   "near": [
+    96,
+    109,
+    111
+   ],
+   "at": [
+    -850.8,
+    444.8
+   ]
+  },
+  {
+   "id": 111,
+   "skill": "DK_VIGOR",
+   "sid": 5212,
+   "name": "Vigor",
+   "ring": 4,
+   "sector": 4,
+   "ranks": 6,
+   "cost": 3,
+   "rank": "MaxHP +1%",
+   "a": "คูลดาวน์ Vigor -15 วิ",
+   "b": "ขณะบัฟ: ทุก Trait +6",
+   "near": [
+    97,
+    110,
+    99
+   ],
+   "at": [
+    -913.0,
+    -296.7
    ]
   }
  ]

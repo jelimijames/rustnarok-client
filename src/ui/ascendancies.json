@@ -6,27 +6,27 @@
   "notables": [
    [
     "Thousand Cuts",
-    "Bash และ Traumatic Blow แรงขึ้นตามเลเวล, ความเร็วโจมตี +10%"
+    "Bash, Traumatic Blow แรงขึ้น 20%, ความเร็วโจมตี +10%"
    ],
    [
     "Crashing Tide",
-    "Bowling Bash, Magnum Break และ Charge Attack แรงขึ้นตามเลเวล"
+    "Bowling Bash, Magnum Break, Charge Attack แรงขึ้น 20%"
    ],
    [
     "Gale Edge",
-    "Wind Cutter และ Sonic Wave แรงขึ้นตามเลเวล"
+    "Wind Cutter, Sonic Wave แรงขึ้น 20%"
    ],
    [
     "Storm Heart",
-    "Storm Slash +10%, Hack and Slasher +35%"
+    "Storm Slash, Hack And Slasher แรงขึ้น 20%"
    ],
    [
     "Duelist",
-    "CRI +20, ดาเมจคริติคอล +20%"
+    "CRI +20, ดาเมจคริ +20%"
    ],
    [
     "Blade Dance",
-    "ลดดาเมจระยะใกล้ 15%, FLEE +40, ดีเลย์สกิล -10%"
+    "ลดดาเมจใกล้ 15%, FLEE +40, ดีเลย์สกิล -10%"
    ]
   ]
  },
@@ -37,19 +37,19 @@
   "notables": [
    [
     "Relentless Thrust",
-    "Pierce, Spear Stab และ Phantom Thrust แรงขึ้นตามเลเวล"
+    "Pierce, Spear Stab, Phantom Thrust แรงขึ้น 20%"
    ],
    [
     "Spiral Fang",
-    "Spiral Pierce และ Vital Strike แรงขึ้นตามเลเวล"
+    "Spiral Pierce, Vital Strike แรงขึ้น 20%, เจาะ DEF 10%"
    ],
    [
     "Cavalry Sweep",
-    "Brandish Spear และ Spear Boomerang แรงขึ้นตามเลเวล"
+    "Brandish Spear, Spear Boomerang แรงขึ้น 20%, ขณะขี่: ลดดาเมจ 5%"
    ],
    [
     "Hundredfold",
-    "Hundred Spear แรงขึ้นตามเลเวล, Dragonic Pierce +90%"
+    "Hundred Spear, Dragonic Pierce แรงขึ้น 20%"
    ],
    [
     "Giant Slayer",
@@ -57,7 +57,7 @@
    ],
    [
     "Vanguard",
-    "MaxHP +15%, ลดดาเมจระยะไกล 15%"
+    "MaxHP +15%, ลดดาเมจไกล 15%"
    ]
   ]
  },
@@ -68,15 +68,15 @@
   "notables": [
    [
     "Ancient Breath",
-    "Dragon Breath ทั้งสองธาตุแรงขึ้นตามเลเวล"
+    "Dragon Breath, Dragon Breath Water แรงขึ้น 20%"
    ],
    [
     "Ember Core",
-    "Ignition Break และ Magnum Break แรงขึ้นตามเลเวล"
+    "Ignition Break, Magnum Break แรงขึ้น 20%"
    ],
    [
     "Dragon Heart",
-    "Dragonic Breath +50%, Dragonic Aura +50%"
+    "Dragonic Breath, Dragonic Aura แรงขึ้น 20%"
    ],
    [
     "Dragon Blood",
@@ -84,7 +84,7 @@
    ],
    [
     "Scaled Hide",
-    "ลดดาเมจทุกแบบ 12%"
+    "ลดดาเมจ 12%"
    ],
    [
     "Wingbeat",
@@ -99,15 +99,15 @@
   "notables": [
    [
     "Servant Legion",
-    "Servant Weapon, Phantom และ Demolition +60%"
+    "Servant Weapon, Servant Phantom, Servant Demolition แรงขึ้น 20%"
    ],
    [
     "Earthshaker",
-    "Madness Crusher +50%, Bowling Bash แรงขึ้นตามเลเวล"
+    "Madness Crusher, Bowling Bash แรงขึ้น 20%"
    ],
    [
     "Shockwave",
-    "Sonic Wave แรงขึ้นตามเลเวล, Death Bound +200%"
+    "Sonic Wave แรงขึ้น 20%, Death Bound แรงขึ้น 100%"
    ],
    [
     "War Cry",
@@ -115,11 +115,11 @@
    ],
    [
     "Blood Rage",
-    "โอกาส 5% ดูดเลือด 3% ของดาเมจ, MaxHP +10%"
+    "โอกาสดูด HP 5%, MaxHP +10%"
    ],
    [
     "Last Bastion",
-    "ลดดาเมจทุกแบบ 8%, ทุกสเตตัส +10"
+    "ลดดาเมจ 8%, ทุกสเตตัส +10"
    ]
   ]
  }

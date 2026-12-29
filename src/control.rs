@@ -2574,7 +2574,11 @@ fn game_state(app: &App, game: &Game) -> Value {
     // The passive tree as the server last told it (null before that), and how it's shown.
     state["passive_tree"] = json!(game.passive_tree.state.map(|tree| json!({
         "free": tree.free,
-        "taken": (1..=56).filter(|&id| tree.has(id)).collect::<Vec<_>>(),
+        "line": tree.line,
+        "gates": tree.gates,
+        "taken": (1..tree.levels.len()).filter(|&id| tree.has(id)).collect::<Vec<_>>(),
+        // The skills': their ranks, 7 for all of them and choice A, 8 for choice B.
+        "levels": (1..tree.levels.len()).filter(|&id| tree.has(id)).map(|id| (id.to_string(), json!(tree.levels[id]))).collect::<serde_json::Map<_, _>>(),
         "ascendancy": tree.ascendancy,
         "ascend_free": tree.ascend_free,
         "notables": (1..=6).filter(|at| tree.notables & (1 << (at - 1)) != 0).collect::<Vec<_>>(),

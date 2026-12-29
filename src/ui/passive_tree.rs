@@ -5,15 +5,16 @@
 //! (`State::read`), which stays out of the log. The nodes and texts are `passive_tree.json` and `ascendancies.json`,
 //! written by the same generators as the server's scripts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use image::{Rgba, RgbaImage};
+use rustnarok_client::lua::SkillInfo;
 use rustnarok_client::text::Font;
 use serde::Deserialize;
 
 use crate::render::{Gpu, Texture};
 use crate::window::{self, Chrome, Frame, TITLE_HEIGHT, TitleHit};
-use crate::{Layer, contains, screen, screen_scale};
+use crate::{Layer, contains, screen, screen_scale, skills};
 
 /// What the server's state lines start with.
 const PREFIX: &str = "[C4T]|";
@@ -24,9 +25,13 @@ const LINE: f32 = 15.0;
 /// A notable's row in the panel: its name and two lines of what it does.
 const ROW: f32 = 48.0;
 const PAD: f32 = 10.0;
-/// How far the tree reaches from its middle, with some room.
-const REACH: f32 = 495.0;
-const ZOOMS: [f32; 2] = [0.45, 2.0];
+/// How far the core reaches from the middle, and the whole tree with its rings of skills, with some room.
+const REACH: [f32; 2] = [495.0, 1075.0];
+const MOST_ZOOM: f32 = 2.0;
+/// From this zoom the names show, and a skill's two choices can be pressed.
+const CLOSE: f32 = 0.62;
+/// How far beside a skill its choices are, and their radius.
+const CHOICE: [f32; 2] = [40.0, 12.0];
 /// How far the pointer goes before a press on the tree is a drag, not a click.
 const SLACK: f32 = 4.0;
 
@@ -35,28 +40,89 @@ const DIM: [u8; 3] = [140, 138, 132];
 const GOLD: [u8; 3] = [255, 205, 95];
 const GREEN: [u8; 3] = [130, 220, 130];
 const RED: [u8; 3] = [240, 120, 105];
+/// Each sector's colour, in the tree's order.
+const SECTORS: [[u8; 3]; 5] = [[232, 92, 78], [112, 162, 250], [242, 152, 62], [224, 202, 112], [116, 206, 104]];
 /// Each branch's colour, in the tree's order.
 const BRANCHES: [[u8; 3]; 6] = [[226, 86, 72], [240, 150, 60], [112, 200, 96], [120, 130, 250], [80, 205, 220], [222, 200, 110]];
 
 #[derive(Deserialize)]
-pub struct Tree {
-    points_per_level: u32,
+struct File {
     stats: BTreeMap<String, String>,
     branches: Vec<[String; 2]>,
-    nodes: Vec<Node>,
+    nodes: Vec<CoreNode>,
+    /// The skills' rings: their classes' names, and how far out they are.
+    rings: Vec<String>,
+    radius: Vec<f32>,
+    sectors: Vec<String>,
+    /// What opens each gate, for a node that is still closed.
+    gates: Vec<String>,
+    key_cost: i32,
+    key_limit: usize,
+    skills: Vec<SkillNode>,
 }
 
 #[derive(Deserialize)]
-struct Node {
+struct CoreNode {
     id: usize,
     name: String,
     th: String,
     kind: Kind,
     branch: String,
     stats: BTreeMap<String, i32>,
+    near: Vec<usize>,
+    at: [f32; 2],
+    gate: usize,
+}
+
+#[derive(Deserialize)]
+struct SkillNode {
+    id: usize,
+    sid: u16,
+    name: String,
+    ring: usize,
+    sector: usize,
+    ranks: u8,
+    cost: i32,
+    rank: String,
+    a: String,
+    b: String,
+    near: Vec<usize>,
+    at: [f32; 2],
+}
+
+pub struct Tree {
+    stats: BTreeMap<String, String>,
+    branches: Vec<[String; 2]>,
+    /// By id, from 1: the core's nodes, then the skills'.
+    nodes: Vec<Node>,
+    rings: Vec<(String, f32)>,
+    sectors: Vec<String>,
+    gates: Vec<String>,
+    key_cost: i32,
+    key_limit: usize,
+}
+
+struct Node {
+    id: usize,
+    name: String,
+    kind: Kind,
+    color: [u8; 3],
+    stats: BTreeMap<String, i32>,
     /// The nodes next to it; 0 is the start in the middle.
     near: Vec<usize>,
     at: [f32; 2],
+    /// The bit of `State::gates` that opens it.
+    gate: usize,
+    skill: Option<Skill>,
+}
+
+struct Skill {
+    id: u16,
+    ranks: u8,
+    /// The points its choice costs.
+    cost: i32,
+    /// What a rank does, then the choices A and B.
+    texts: [String; 3],
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,6 +131,7 @@ enum Kind {
     Small,
     Notable,
     Keystone,
+    Skill,
 }
 
 impl Kind {
@@ -73,6 +140,7 @@ impl Kind {
             Self::Small => 11.0,
             Self::Notable => 17.0,
             Self::Keystone => 23.0,
+            Self::Skill => 25.0,
         }
     }
 }
@@ -85,37 +153,103 @@ struct Ascendancy {
     notables: Vec<[String; 2]>,
 }
 
+/// Taking a node: what to ask the server for, on the way there too, and the points it costs.
+#[derive(Debug, PartialEq, Default, Clone)]
+struct Plan {
+    nodes: Vec<usize>,
+    cost: i32,
+    /// The choice at the end: 0 none, 1 A, 2 B.
+    side: usize,
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Refusal {
+    Taken,
+    /// The other choice was made.
+    Other,
+    /// A gate that's still closed.
+    Gate(usize),
+    Keystones,
+}
+
+impl Plan {
+    fn command(&self) -> String {
+        let last = self.nodes.len() - 1;
+        let ids = self.nodes.iter().enumerate().map(|(at, id)| if at == last { format!("{id}{}", ["", "a", "b"][self.side]) } else { id.to_string() });
+        format!("@tree add {}", ids.collect::<Vec<_>>().join(" "))
+    }
+}
+
 impl Tree {
     fn load() -> Self {
-        serde_json::from_str(include_str!("passive_tree.json")).expect("passive_tree.json")
+        let file: File = serde_json::from_str(include_str!("passive_tree.json")).expect("passive_tree.json");
+        let branch = |name: &String| file.branches.iter().position(|[other, _]| other == name).map_or(TEXT, |at| BRANCHES[at % BRANCHES.len()]);
+        let core = file.nodes.into_iter().map(|node| Node {
+            id: node.id,
+            color: branch(&node.branch),
+            name: if node.kind == Kind::Keystone { node.name } else { node.th },
+            kind: node.kind,
+            stats: node.stats,
+            near: node.near,
+            at: node.at,
+            gate: node.gate,
+            skill: None,
+        });
+        let skills = file.skills.into_iter().map(|node| Node {
+            id: node.id,
+            name: node.name,
+            kind: Kind::Skill,
+            color: SECTORS[node.sector % SECTORS.len()],
+            stats: BTreeMap::new(),
+            near: node.near,
+            at: node.at,
+            gate: node.ring,
+            skill: Some(Skill { id: node.sid, ranks: node.ranks, cost: node.cost, texts: [node.rank, node.a, node.b] }),
+        });
+        Self {
+            nodes: core.chain(skills).collect(),
+            stats: file.stats,
+            branches: file.branches,
+            rings: file.rings.into_iter().zip(file.radius).collect(),
+            sectors: file.sectors,
+            gates: file.gates,
+            key_cost: file.key_cost,
+            key_limit: file.key_limit,
+        }
     }
 
     fn node(&self, id: usize) -> Option<&Node> {
         self.nodes.get(id.checked_sub(1)?)
     }
 
-    fn color(&self, node: &Node) -> [u8; 3] {
-        self.branches.iter().position(|[name, _]| *name == node.branch).map_or(TEXT, |at| BRANCHES[at % BRANCHES.len()])
+    /// The nodes a character has a use for: only the Knight line has skills in the tree.
+    fn shown(&self, skills: bool) -> impl Iterator<Item = &Node> {
+        self.nodes.iter().filter(move |node| skills || node.skill.is_none())
     }
 
-    /// The fewest nodes to take to reach `goal`, in the order they can be taken. Empty when it's taken already.
-    fn path(&self, taken: impl Fn(usize) -> bool, goal: usize) -> Vec<usize> {
-        if taken(goal) {
+    fn price(&self, node: &Node, state: &State) -> i32 {
+        if node.kind == Kind::Keystone && state.has_skills() { self.key_cost } else { 1 }
+    }
+
+    /// The fewest nodes to take to reach `goal`, in the order they can be taken. Empty when it's taken already, or
+    /// closed gates are in the way.
+    fn path(&self, state: &State, goal: usize) -> Vec<usize> {
+        if state.has(goal) {
             return Vec::new();
         }
         // Outward from the goal, so what's found first is the nearest taken node.
         let mut next = vec![None; self.nodes.len() + 1];
         let mut queue = std::collections::VecDeque::from([goal]);
         while let Some(id) = queue.pop_front() {
-            let Some(node) = self.node(id) else { continue };
-            for &near in &node.near {
-                if near == 0 || taken(near) {
-                    let mut path = vec![id];
-                    while let Some(after) = next[path[path.len() - 1]] {
-                        path.push(after);
-                    }
-                    return path;
+            let Some(node) = self.node(id).filter(|node| state.open(node.gate)) else { continue };
+            if node.near.iter().any(|&near| state.has(near)) {
+                let mut path = vec![id];
+                while let Some(after) = next[path[path.len() - 1]] {
+                    path.push(after);
                 }
+                return path;
+            }
+            for &near in &node.near {
                 if near != goal && next[near].is_none() {
                     next[near] = Some(id);
                     queue.push_back(near);
@@ -123,6 +257,50 @@ impl Tree {
             }
         }
         Vec::new()
+    }
+
+    /// What a click on a node takes: the way there, one rank more, or (`side` 1 or 2) all its ranks and a choice.
+    fn plan(&self, state: &State, id: usize, side: usize) -> Result<Plan, Refusal> {
+        let Some(node) = self.node(id) else { return Err(Refusal::Taken) };
+        let level = state.levels[id];
+        if level > 6 && side != 0 && usize::from(level) != 6 + side {
+            return Err(Refusal::Other);
+        }
+        let most = node.skill.as_ref().map_or(1, |skill| skill.ranks);
+        if level > 6 || side == 0 && level >= most {
+            return Err(Refusal::Taken);
+        }
+        if !state.open(node.gate) {
+            return Err(Refusal::Gate(node.gate));
+        }
+        let keystones = self.nodes.iter().filter(|node| node.kind == Kind::Keystone && state.has(node.id)).count();
+        if node.kind == Kind::Keystone && state.has_skills() && keystones >= self.key_limit {
+            return Err(Refusal::Keystones);
+        }
+        let mut nodes = self.path(state, id);
+        if level > 0 {
+            nodes = vec![id];
+        } else if nodes.is_empty() {
+            // Its own gate is open, but not the way there.
+            return Err(Refusal::Gate(node.near.iter().filter_map(|&near| self.node(near)).map(|near| near.gate).find(|&gate| !state.open(gate)).unwrap_or(0)));
+        }
+        let way: i32 = nodes[..nodes.len() - 1].iter().filter_map(|&id| self.node(id)).map(|node| self.price(node, state)).sum();
+        let own = match &node.skill {
+            Some(skill) if side != 0 => i32::from(skill.ranks - level) + skill.cost,
+            _ => self.price(node, state),
+        };
+        Ok(Plan { nodes, cost: way + own, side })
+    }
+
+    /// The points in the taken nodes.
+    fn used(&self, state: &State) -> i32 {
+        let points = |node: &Node| match (&node.skill, state.levels[node.id]) {
+            (_, 0) => 0,
+            (Some(skill), 7..) => i32::from(skill.ranks) + skill.cost,
+            (Some(_), level) => i32::from(level),
+            _ => self.price(node, state),
+        };
+        self.nodes.iter().map(points).sum()
     }
 
     /// Each stat as a line, and whether it's one to be glad of.
@@ -143,11 +321,15 @@ fn stat_line(label: &str, value: i32) -> String {
 }
 
 /// How the tree and the ascendancy stand, as the server last said.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     pub free: i32,
-    /// The taken nodes: bit `id - 1`.
-    pub taken: u64,
+    /// Whose tree: 0 a Novice, with no points yet; 1 the core alone, at a point every 5 levels; 2 the Knight line.
+    pub line: u8,
+    /// By node id: a core node's 0 or 1, a skill's ranks, 7 for all of them and choice A, 8 for choice B.
+    pub levels: [u8; 128],
+    /// What is open, a bit for each `Node::gate`.
+    pub gates: u32,
     reset_price: u32,
     pub ascend_free: i32,
     /// Which ascendancy, from 1; 0 for none yet.
@@ -159,27 +341,47 @@ pub struct State {
     can_ascend: bool,
 }
 
+impl Default for State {
+    fn default() -> Self {
+        Self { free: 0, line: 0, levels: [0; 128], gates: 0, reset_price: 0, ascend_free: 0, ascendancy: 0, notables: 0, ascend_price: 0, can_ascend: false }
+    }
+}
+
 impl State {
     /// A state line the server sent in the chat, and whether it asks to open the window. `None` for other chat.
     pub fn read(line: &str) -> Option<(Self, bool)> {
-        let numbers: Vec<i64> = line.strip_prefix(PREFIX)?.split('|').map(|part| part.trim().parse().ok()).collect::<Option<_>>()?;
-        let &[open, free, low, high, reset_price, ascend_free, ascendancy, notables, ascend_price, can_ascend] = &numbers[..] else { return None };
+        let parts: Vec<&str> = line.strip_prefix(PREFIX)?.split('|').map(str::trim).collect();
+        let &[open, free, tree, taken, gates, reset_price, ascend_free, ascendancy, notables, ascend_price, can_ascend] = &parts[..] else { return None };
+        let mut levels = [0; 128];
+        for (level, digit) in levels.iter_mut().zip(taken.bytes()) {
+            *level = digit.checked_sub(b'0').filter(|&digit| digit <= 8)?;
+        }
         let state = Self {
-            free: free as i32,
-            // Nodes 1 to 30, then the rest: a script variable has no more bits to use.
-            taken: (low as u64 & 0x3FFF_FFFF) | (high as u64 & 0x3FFF_FFFF) << 30,
-            reset_price: reset_price as u32,
-            ascend_free: ascend_free as i32,
-            ascendancy: ascendancy as usize,
-            notables: notables as u32,
-            ascend_price: ascend_price as u32,
-            can_ascend: can_ascend != 0,
+            free: free.parse().ok()?,
+            line: tree.parse().ok()?,
+            levels,
+            gates: gates.parse().ok()?,
+            reset_price: reset_price.parse().ok()?,
+            ascend_free: ascend_free.parse().ok()?,
+            ascendancy: ascendancy.parse().ok()?,
+            notables: notables.parse().ok()?,
+            ascend_price: ascend_price.parse().ok()?,
+            can_ascend: can_ascend != "0",
         };
-        Some((state, open != 0))
+        Some((state, open != "0"))
     }
 
     pub fn has(&self, id: usize) -> bool {
-        id == 0 || self.taken & (1 << (id - 1)) != 0
+        id == 0 || self.levels[id] > 0
+    }
+
+    fn open(&self, gate: usize) -> bool {
+        self.gates & (1 << gate) != 0
+    }
+
+    /// The tree has this character's skills.
+    fn has_skills(&self) -> bool {
+        self.line == 2
     }
 }
 
@@ -187,6 +389,8 @@ impl State {
 pub enum Hit {
     Title(TitleHit),
     Node(usize),
+    /// A skill's choice: 1 is A, 2 is B.
+    Choice(usize, usize),
     /// The tree beside its nodes.
     Canvas,
     Fit,
@@ -205,7 +409,7 @@ struct Drawn {
     center: [f32; 2],
     scale: f32,
     state: Option<State>,
-    path: Vec<usize>,
+    plan: Plan,
 }
 
 pub struct Window {
@@ -232,6 +436,8 @@ struct Solids {
     lit: Texture,
     edge: Texture,
     tip: Texture,
+    /// Over the icon of a skill without ranks, and of one whose ring is closed.
+    shade: [Texture; 2],
 }
 
 impl Default for Window {
@@ -265,6 +471,22 @@ impl Window {
         self.size()[1]
     }
 
+    /// The server's word on the tree. Another tree than before is shown whole.
+    pub fn set_state(&mut self, state: State) {
+        if self.state.is_none_or(|last| last.line != state.line) {
+            self.zoom = 0.0;
+        }
+        self.state = Some(state);
+    }
+
+    fn has_skills(&self) -> bool {
+        self.state.is_some_and(|state| state.has_skills())
+    }
+
+    fn reach(&self) -> f32 {
+        REACH[usize::from(self.has_skills())]
+    }
+
     /// The tree's place inside the window.
     fn canvas(&self) -> [f32; 4] {
         let [width, height] = self.size();
@@ -273,7 +495,7 @@ impl Window {
 
     fn fit_zoom(&self) -> f32 {
         let [_, _, width, height] = self.canvas();
-        (width.min(height) / (2.0 * REACH)).max(ZOOMS[0])
+        width.min(height) / (2.0 * self.reach())
     }
 
     fn fit(&mut self) {
@@ -301,7 +523,13 @@ impl Window {
 
     /// A node's radius on screen: a small zoom doesn't make it too small to press.
     fn radius(&self, kind: Kind) -> f32 {
-        kind.radius() * self.zoom.max(0.6)
+        kind.radius() * self.zoom.max(if self.has_skills() { 0.5 } else { 0.6 })
+    }
+
+    /// Where a skill's choice is, inside the window; none while it's zoomed out too far to tell them apart.
+    fn choice_spot(&self, node: &Node, side: usize) -> Option<[f32; 2]> {
+        let away = if side == 1 { -CHOICE[0] } else { CHOICE[0] };
+        (node.skill.is_some() && self.zoom >= CLOSE).then(|| self.spot([node.at[0] + away, node.at[1]]))
     }
 
     // The panel, top to bottom.
@@ -342,7 +570,14 @@ impl Window {
                 let [x, y] = self.spot(node.at);
                 (x - local[0]).hypot(y - local[1]) <= self.radius(node.kind) + 1.0
             };
-            return Some(self.tree.nodes.iter().find(near).map_or(Hit::Canvas, |node| Hit::Node(node.id)));
+            for node in self.tree.shown(self.has_skills()) {
+                for side in [1, 2] {
+                    if self.choice_spot(node, side).is_some_and(|[x, y]| (x - local[0]).hypot(y - local[1]) <= CHOICE[1] * self.zoom + 1.0) {
+                        return Some(Hit::Choice(node.id, side));
+                    }
+                }
+            }
+            return Some(self.tree.shown(self.has_skills()).find(near).map_or(Hit::Canvas, |node| Hit::Node(node.id)));
         }
         if inside(self.fit_box()) {
             return Some(Hit::Fit);
@@ -371,17 +606,18 @@ impl Window {
 
     /// A press on the tree takes hold of it.
     pub fn press(&mut self, cursor: [f32; 2]) {
-        if matches!(self.hit(cursor), Some(Hit::Canvas | Hit::Node(_))) {
+        if matches!(self.hit(cursor), Some(Hit::Canvas | Hit::Node(_) | Hit::Choice(..))) {
             self.held = Some((cursor, self.center, false));
         }
     }
 
     pub fn drag_to(&mut self, cursor: [f32; 2]) {
+        let reach = self.reach();
         let Some((from, center, moved)) = &mut self.held else { return };
         let [x, y] = [cursor[0] - from[0], cursor[1] - from[1]];
         *moved |= x.hypot(y) > SLACK;
         if *moved {
-            self.center = [center[0] - x / self.zoom, center[1] - y / self.zoom].map(|axis| axis.clamp(-REACH, REACH));
+            self.center = [center[0] - x / self.zoom, center[1] - y / self.zoom].map(|axis| axis.clamp(-reach, reach));
         }
     }
 
@@ -399,8 +635,8 @@ impl Window {
         }
         let from = [local[0] - x - width / 2.0, local[1] - y - height / 2.0];
         let under = [0, 1].map(|axis| self.center[axis] + from[axis] / self.zoom);
-        self.zoom = (self.zoom * 1.15f32.powi(-rows)).clamp(ZOOMS[0], ZOOMS[1]);
-        self.center = [0, 1].map(|axis| (under[axis] - from[axis] / self.zoom).clamp(-REACH, REACH));
+        self.zoom = (self.zoom * 1.15f32.powi(-rows)).clamp(self.fit_zoom(), MOST_ZOOM);
+        self.center = [0, 1].map(|axis| (under[axis] - from[axis] / self.zoom).clamp(-self.reach(), self.reach()));
         true
     }
 
@@ -414,13 +650,14 @@ impl Window {
             Hit::Title(title) => self.frame.click_title(title),
             Hit::Fit => self.fit(),
             Hit::Class(at) => self.looked = at,
-            Hit::Node(id) => {
-                let path = self.tree.path(|id| state.is_some_and(|state| state.has(id)), id);
-                if !path.is_empty() && state.is_some_and(|state| state.free >= path.len() as i32) {
-                    return Some(format!("@tree add {}", path.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")));
+            Hit::Node(_) | Hit::Choice(..) => {
+                if let Some(Ok(plan)) = self.plan(hit).filter(|_| state.is_some())
+                    && state.is_some_and(|state| state.free >= plan.cost)
+                {
+                    return Some(plan.command());
                 }
             }
-            Hit::Reset if state.is_some_and(|state| state.taken != 0) => {
+            Hit::Reset if state.is_some_and(|state| state.levels != [0; 128]) => {
                 if sure {
                     return Some("@tree reset".to_owned());
                 }
@@ -441,12 +678,29 @@ impl Window {
         None
     }
 
-    /// The nodes a click on the one under the pointer takes, and whether there are points for them.
-    fn planned(&self, cursor: [f32; 2]) -> (Vec<usize>, bool) {
-        let (Some(state), Some(Hit::Node(id)), None) = (self.state, self.hit(cursor), self.held.filter(|held| held.2)) else { return (Vec::new(), false) };
-        let path = self.tree.path(|id| state.has(id), id);
-        let enough = state.free >= path.len() as i32;
-        (path, enough)
+    /// What a click there takes; none away from the nodes, or before the server's first word.
+    fn plan(&self, hit: Hit) -> Option<Result<Plan, Refusal>> {
+        let state = self.state.as_ref()?;
+        match hit {
+            Hit::Node(id) => Some(self.tree.plan(state, id, 0)),
+            Hit::Choice(id, side) => Some(self.tree.plan(state, id, side)),
+            _ => None,
+        }
+    }
+
+    /// What a click under the pointer would take, to light it up.
+    fn planned(&self, cursor: [f32; 2]) -> Plan {
+        if self.held.is_some_and(|held| held.2) {
+            return Plan::default();
+        }
+        self.hit(cursor).and_then(|hit| self.plan(hit)).and_then(Result::ok).unwrap_or_default()
+    }
+
+    /// The skills' icons, when they show.
+    pub fn icons(&self, info: &HashMap<u16, SkillInfo>) -> Vec<String> {
+        let shown = self.frame.open && self.has_skills();
+        let skills = self.tree.nodes.iter().filter(|_| shown).filter_map(|node| node.skill.as_ref());
+        skills.filter_map(|skill| info.get(&skill.id).map(skills::icon_path)).collect()
     }
 
     /// Before the frame borrows the window: follows the screen's size, and rasterizes the tree when it looks different.
@@ -466,6 +720,7 @@ impl Window {
             lit: gpu.solid([66, 62, 76, 255]),
             edge: gpu.solid([92, 84, 66, 255]),
             tip: gpu.solid([14, 13, 18, 240]),
+            shade: [gpu.solid([15, 15, 21, 120]), gpu.solid([15, 15, 21, 190])],
         });
         if self.frame.minimized {
             return;
@@ -476,7 +731,7 @@ impl Window {
             center: self.center,
             scale: self.zoom * screen_scale(),
             state: self.state,
-            path: if on_top { self.planned(cursor).0 } else { Vec::new() },
+            plan: if on_top { self.planned(cursor) } else { Plan::default() },
         };
         if self.picture.as_ref().is_none_or(|(last, _)| *last != drawn) {
             let picture = gpu.texture(&self.rasterize(&drawn), false);
@@ -497,14 +752,20 @@ impl Window {
             let turn = (index as f32 * 60.0 - 90.0).to_radians();
             glow(&mut image, at([turn.cos() * 270.0, turn.sin() * 270.0]), 190.0 * drawn.scale, *color, 0.10);
         }
-        for ring in [120.0, 275.0, 430.0] {
-            disc(&mut image, start, ring * drawn.scale, Some(1.2), [70, 66, 80], 0.45);
+        let mut circles = [120.0, 275.0, 430.0].map(|radius| (radius * drawn.scale, 0.45)).to_vec();
+        if state.has_skills() {
+            for (index, color) in SECTORS.iter().enumerate() {
+                let turn = (index as f32 * 72.0 - 90.0).to_radians();
+                glow(&mut image, at([turn.cos() * 740.0, turn.sin() * 740.0]), 330.0 * drawn.scale, *color, 0.09);
+            }
+            circles.extend(self.tree.rings.iter().enumerate().map(|(ring, (_, radius))| (radius * drawn.scale, if state.open(ring) { 0.8 } else { 0.3 })));
         }
-        let planned = |id: usize| drawn.path.contains(&id);
-        for node in &self.tree.nodes {
+        rings(&mut image, start, &circles, [84, 79, 96]);
+        let planned = |id: usize| drawn.plan.nodes.contains(&id);
+        for node in self.tree.shown(state.has_skills()) {
             for &near in &node.near {
-                // Every link is listed at both ends, except the start's.
-                if near > node.id {
+                // Every link is listed at both ends, except the start's; the inner skills start from their ring.
+                if near > node.id || near == 0 && node.skill.is_some() {
                     continue;
                 }
                 let other = self.tree.node(near).map_or([0.0; 2], |node| node.at);
@@ -522,10 +783,15 @@ impl Window {
         disc(&mut image, start, 26.0 * grow, None, [40, 36, 30], 1.0);
         disc(&mut image, start, 26.0 * grow, Some(3.0 * grow), GOLD, 1.0);
         disc(&mut image, start, 15.0 * grow, None, GOLD, 0.9);
-        for node in &self.tree.nodes {
-            let (spot, color, radius) = (at(node.at), self.tree.color(node), node.kind.radius() * grow);
-            let has = state.has(node.id);
-            let open = node.near.iter().any(|&near| state.has(near));
+        for node in self.tree.shown(state.has_skills()) {
+            let (spot, color, radius) = (at(node.at), node.color, node.kind.radius() * grow);
+            let level = state.levels[node.id];
+            let has = level > 0;
+            let open = state.open(node.gate) && node.near.iter().any(|&near| state.has(near));
+            if let Some(skill) = &node.skill {
+                self.rasterize_skill(&mut image, drawn, node, skill, spot, radius, open);
+                continue;
+            }
             if has {
                 glow(&mut image, spot, radius * 2.1, color, 0.55);
             }
@@ -551,7 +817,56 @@ impl Window {
         image
     }
 
-    pub fn draw<'a>(&'a self, layer: &mut Layer<'a>, tooltip: &mut Layer<'a>, chrome: &'a Chrome, font: &Font, cursor: [f32; 2], on_top: bool) {
+    #[allow(clippy::too_many_arguments)]
+    fn rasterize_skill(&self, image: &mut RgbaImage, drawn: &Drawn, node: &Node, skill: &Skill, spot: [f32; 2], radius: f32, open: bool) {
+        let level = drawn.state.map_or(0, |state| state.levels[node.id]);
+        let planned = drawn.plan.nodes.contains(&node.id);
+        let dark = node.color.map(|part| part / 3 + 25);
+        let grow = radius / Kind::Skill.radius();
+        if level > 0 {
+            glow(image, spot, radius * 1.9, node.color, 0.5);
+        }
+        disc(image, spot, radius, None, node.color.map(|part| part / 6 + 12), 1.0);
+        let edge = match (planned, open || level > 0) {
+            (true, _) => [240, 240, 245],
+            (_, true) => node.color,
+            _ => dark,
+        };
+        disc(image, spot, radius, Some(3.0 * grow), edge, 1.0);
+        // The ranks go round it in gold.
+        arc(image, spot, radius + 1.5 * grow, 4.5 * grow, f32::from(level.min(skill.ranks)) / f32::from(skill.ranks), GOLD);
+        if self.zoom < CLOSE {
+            return;
+        }
+        for side in [1, 2] {
+            let away = if side == 1 { -CHOICE[0] } else { CHOICE[0] } * drawn.scale;
+            let (at, radius) = ([spot[0] + away, spot[1]], CHOICE[1] * drawn.scale);
+            let taken = usize::from(level) == 6 + side;
+            if taken {
+                glow(image, at, radius * 2.0, GOLD, 0.6);
+            }
+            disc(image, at, radius, None, if taken { GOLD } else { [30, 28, 36] }, 1.0);
+            let edge = match (taken, planned && drawn.plan.side == side, level > 6) {
+                (true, ..) => [255, 250, 235],
+                (_, true, _) => [240, 240, 245],
+                (_, _, true) => [60, 58, 68],
+                _ => edge.map(|part| part / 2 + 40),
+            };
+            disc(image, at, radius, Some(2.0 * grow), edge, 1.0);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw<'a>(
+        &'a self,
+        layer: &mut Layer<'a>,
+        tooltip: &mut Layer<'a>,
+        chrome: &'a Chrome,
+        (icons, info): (&'a HashMap<String, Option<Texture>>, &HashMap<u16, SkillInfo>),
+        font: &Font,
+        cursor: [f32; 2],
+        on_top: bool,
+    ) {
         self.frame.draw_title(layer, chrome, TITLE, cursor);
         let (Some(solids), false) = (&self.solids, self.frame.minimized) else { return };
         let [width, height] = self.size();
@@ -567,22 +882,72 @@ impl Window {
             let [x, y] = at([x, y]);
             [x, y, wide, high]
         }));
+        let has_skills = self.has_skills();
+        let state = self.state.unwrap_or_default();
+        for node in self.tree.shown(has_skills) {
+            let Some(skill) = &node.skill else { continue };
+            let Some(icon) = info.get(&skill.id).and_then(|info| icons.get(&skills::icon_path(info))?.as_ref()) else { continue };
+            let side = (self.radius(node.kind) * 1.25).round();
+            let [x, y] = self.spot(node.at);
+            let place = at([(x - side / 2.0).round(), (y - side / 2.0).round()]);
+            canvas.sprites.push((icon, place, [side; 2]));
+            if !state.has(node.id) {
+                canvas.sprites.push((&solids.shade[usize::from(!state.open(node.gate))], place, [side; 2]));
+            }
+        }
         let mut label = |text: &str, [x, y]: [f32; 2], color: [u8; 3]| {
             canvas.outlined_in(text, at([(x - font.width(text) / 2.0).round(), y.round()]), color);
         };
-        for node in self.tree.nodes.iter().filter(|node| node.kind == Kind::Keystone) {
+        let near = !has_skills || self.zoom >= CLOSE;
+        for node in self.tree.shown(has_skills).filter(|_| near) {
             let [x, y] = self.spot(node.at);
-            label(&node.name, [x, y + self.radius(node.kind) * 1.25 + 3.0], if self.state.is_some_and(|state| state.has(node.id)) { GOLD } else { TEXT });
+            let has = state.has(node.id);
+            if node.kind == Kind::Keystone {
+                label(&node.name, [x, y + self.radius(node.kind) * 1.25 + 3.0], if has { GOLD } else { TEXT });
+            } else if let Some(skill) = &node.skill {
+                let level = state.levels[node.id];
+                let below = y + self.radius(node.kind) + 4.0;
+                let color = if has {
+                    GOLD
+                } else if state.open(node.gate) {
+                    TEXT
+                } else {
+                    DIM
+                };
+                let ranks = format!("{}/{}", level.min(skill.ranks), skill.ranks);
+                let names = window::wrap(font, &node.name, 118.0, 2);
+                for (row, text) in names.iter().chain([&ranks]).enumerate() {
+                    label(text, [x, below + row as f32 * (LINE - 2.0)], color);
+                }
+                for (side, letter) in [(1, "A"), (2, "B")] {
+                    if let Some([x, y]) = self.choice_spot(node, side) {
+                        label(letter, [x, y - 7.0], if usize::from(level) == 6 + side { [255, 255, 255] } else { DIM });
+                    }
+                }
+            }
         }
-        for (index, [_, name]) in self.tree.branches.iter().enumerate() {
+        for (index, [_, name]) in self.tree.branches.iter().enumerate().filter(|_| near) {
             let turn = (index as f32 * 60.0 - 90.0 + 21.0).to_radians();
             let [x, y] = self.spot([turn.cos() * 135.0, turn.sin() * 135.0]);
             label(name, [x, y - 7.0], BRANCHES[index % BRANCHES.len()]);
         }
+        if has_skills {
+            for (index, name) in self.tree.sectors.iter().enumerate() {
+                let turn = (index as f32 * 72.0 - 90.0).to_radians();
+                let [x, y] = self.spot([turn.cos() * 1030.0, turn.sin() * 1030.0]);
+                label(name, [x, y - 7.0], SECTORS[index % SECTORS.len()]);
+            }
+            // Each ring's class and level, where no sector has its skills.
+            for (ring, (_, radius)) in self.tree.rings.iter().enumerate() {
+                let turn = -54.0f32.to_radians();
+                let [x, y] = self.spot([turn.cos() * radius, turn.sin() * radius]);
+                label(&self.tree.gates[ring], [x, y - 7.0], if state.open(ring) { TEXT } else { DIM });
+            }
+        }
         let layer = layer.clipped(None);
         self.draw_panel(layer, solids, font, if on_top { cursor } else { [-1.0; 2] });
-        if on_top && let Some(Hit::Node(id)) = self.hit(cursor) {
-            self.draw_tip(tooltip, solids, font, id, cursor);
+        if on_top && let Some(hit @ (Hit::Node(_) | Hit::Choice(..))) = self.hit(cursor) {
+            self.draw_tip(tooltip, solids, font, hit, cursor);
         }
     }
 
@@ -604,14 +969,18 @@ impl Window {
         };
         let points = format!("แต้มเหลือ {}", state.free);
         layer.texts.push((points, at([x, top]), if state.free > 0 { GOLD } else { TEXT }));
-        let used = format!("ใช้ไป {}  (ได้ 1 แต้มทุก {} เลเวล)", state.taken.count_ones(), self.tree.points_per_level);
+        let used = match state.line {
+            0 => "Novice ยังไม่ได้แต้ม เริ่มที่คลาส 1".to_owned(),
+            1 => format!("ใช้ไป {}  (ได้ 1 แต้มทุก 5 เลเวล)", self.tree.used(&state)),
+            _ => format!("ใช้ไป {}  (ได้ 1 แต้มทุกเลเวล)", self.tree.used(&state)),
+        };
         layer.texts.push((used, at([x, top + LINE + 2.0]), DIM));
         let reset = if self.sure == Some(Hit::Reset) {
             "กดอีกครั้งเพื่อล้าง".to_owned()
         } else {
             format!("ล้างผัง {}z", grouped(state.reset_price))
         };
-        let color = if state.taken == 0 { DIM } else { RED };
+        let color = if state.levels == [0; 128] { DIM } else { RED };
         button(layer, self.reset_box(), &reset, color, hit == Some(Hit::Reset));
 
         layer.sprites.push((&solids.edge, at([x, TITLE_HEIGHT + 75.0]), [inner, 1.0]));
@@ -675,7 +1044,7 @@ impl Window {
 
         // What the taken nodes add up to, as many lines as there's room for.
         layer.sprites.push((&solids.edge, at([x, total]), [inner, 1.0]));
-        layer.texts.push(("โบนัสรวมจากผัง".to_owned(), at([x, total + 5.0]), TEXT));
+        layer.texts.push(("โบนัสจากแกนกลาง".to_owned(), at([x, total + 5.0]), TEXT));
         let mut sum = BTreeMap::new();
         for (key, value) in self.tree.nodes.iter().filter(|node| state.has(node.id)).flat_map(|node| &node.stats) {
             *sum.entry(key.clone()).or_insert(0) += value;
@@ -699,23 +1068,59 @@ impl Window {
         }
     }
 
-    fn draw_tip<'a>(&'a self, layer: &mut Layer<'a>, solids: &'a Solids, font: &Font, id: usize, cursor: [f32; 2]) {
-        let Some(node) = self.tree.node(id) else { return };
-        let kind = match node.kind {
-            Kind::Small => "",
-            Kind::Notable => "  (Notable)",
-            Kind::Keystone => "  (Keystone)",
+    fn draw_tip<'a>(&'a self, layer: &mut Layer<'a>, solids: &'a Solids, font: &Font, hit: Hit, cursor: [f32; 2]) {
+        let (id, side) = match hit {
+            Hit::Node(id) => (id, 0),
+            Hit::Choice(id, side) => (id, side),
+            _ => return,
         };
-        let mut lines = vec![(format!("{}{kind}", if node.kind == Kind::Keystone { &node.name } else { &node.th }), self.tree.color(node))];
-        // What a keystone takes away reads red.
-        lines.extend(self.tree.stat_lines(&node.stats).into_iter().map(|(text, good)| (text, if good { TEXT } else { RED })));
-        if let Some(state) = self.state {
-            let (path, enough) = self.planned(cursor);
-            lines.push(match (state.has(id), enough) {
-                (true, _) => ("เปิดแล้ว".to_owned(), GREEN),
-                (_, true) => (format!("คลิกเพื่อเปิด ใช้ {} แต้ม", path.len()), GOLD),
-                _ => (format!("แต้มไม่พอ ต้องใช้ {}", path.len()), RED),
-            });
+        let Some(node) = self.tree.node(id) else { return };
+        let level = self.state.map_or(0, |state| state.levels[id]);
+        let mut lines = Vec::new();
+        let mut add = |text: &str, color: [u8; 3]| lines.extend(window::wrap(font, text, 330.0, 3).into_iter().map(|line| (line, color)));
+        if let Some(skill) = &node.skill {
+            let [rank, choices @ ..] = &skill.texts;
+            if side == 0 {
+                add(&format!("{}  ({}/{})", node.name, level.min(skill.ranks), skill.ranks), node.color);
+                add(&format!("ต่อแรงก์: {rank}"), TEXT);
+            } else {
+                add(&format!("{}  ทาง {}", node.name, ["A", "B"][side - 1]), node.color);
+            }
+            for (at, text) in choices.iter().enumerate().filter(|(at, _)| side == 0 || side == at + 1) {
+                let color = if usize::from(level) == 7 + at {
+                    GOLD
+                } else if side == 0 {
+                    DIM
+                } else {
+                    TEXT
+                };
+                add(&format!("{}: {text}", ["A", "B"][at]), color);
+            }
+        } else {
+            let kind = match node.kind {
+                Kind::Notable => "  (Notable)",
+                Kind::Keystone => "  (Keystone)",
+                _ => "",
+            };
+            add(&format!("{}{kind}", node.name), node.color);
+            // What a keystone takes away reads red.
+            for (text, good) in self.tree.stat_lines(&node.stats) {
+                add(&text, if good { TEXT } else { RED });
+            }
+        }
+        if let (Some(state), Some(plan)) = (self.state, self.plan(hit)) {
+            let (text, color) = match plan {
+                Ok(plan) if state.free < plan.cost => (format!("แต้มไม่พอ ต้องใช้ {}", plan.cost), RED),
+                Ok(plan) if side != 0 => (format!("คลิกเพื่อลงจนเต็มแล้วเลือก ใช้ {} แต้ม", plan.cost), GOLD),
+                Ok(plan) if level > 0 => (format!("คลิกเพื่อเพิ่ม 1 แรงก์ ใช้ {} แต้ม", plan.cost), GOLD),
+                Ok(plan) => (format!("คลิกเพื่อเปิด ใช้ {} แต้ม", plan.cost), GOLD),
+                Err(Refusal::Gate(gate)) => (format!("ยังไม่เปิด ต้องถึง {}", self.tree.gates[gate]), RED),
+                Err(Refusal::Keystones) => (format!("Keystone เลือกได้ {} อัน", self.tree.key_limit), RED),
+                Err(Refusal::Other) => ("เลือกอีกทางไปแล้ว".to_owned(), RED),
+                Err(Refusal::Taken) if node.skill.is_some() && level <= 6 => ("แรงก์เต็มแล้ว เลือกทาง A หรือ B ได้".to_owned(), GREEN),
+                Err(Refusal::Taken) => ("เปิดแล้ว".to_owned(), GREEN),
+            };
+            add(&text, color);
         }
         let size = [lines.iter().map(|(text, _)| font.width(text)).fold(0.0, f32::max).ceil() + 16.0, lines.len() as f32 * (LINE + 1.0) + 12.0];
         let corner = window::tooltip_corner([cursor[0] + 16.0, cursor[1] + 12.0], size, screen());
@@ -732,11 +1137,19 @@ impl Window {
             return Vec::new();
         }
         let [left, top, wide, high] = self.canvas();
-        let nodes = self.tree.nodes.iter().filter_map(|node| {
+        let nodes = self.tree.shown(self.has_skills()).filter_map(|node| {
             let ([x, y], radius) = (self.spot(node.at), self.radius(node.kind));
             contains([left, top], [wide, high], [x, y]).then(|| (format!("tree_node_{}", node.id), [x - radius, y - radius, radius * 2.0, radius * 2.0]))
         });
         let mut boxes: Vec<_> = nodes.collect();
+        for node in self.tree.shown(self.has_skills()) {
+            for (side, letter) in [(1, 'a'), (2, 'b')] {
+                if let Some([x, y]) = self.choice_spot(node, side).filter(|spot| contains([left, top], [wide, high], *spot)) {
+                    let radius = CHOICE[1] * self.zoom;
+                    boxes.push((format!("tree_node_{}{letter}", node.id), [x - radius, y - radius, radius * 2.0, radius * 2.0]));
+                }
+            }
+        }
         boxes.push(("tree_fit".to_owned(), self.fit_box()));
         if let Some(state) = self.state {
             boxes.push(("tree_reset".to_owned(), self.reset_box()));
@@ -807,6 +1220,25 @@ fn disc(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, ring: Option<f32
     });
 }
 
+/// Thin circles round one middle: each one's radius and how strong it is.
+fn rings(image: &mut RgbaImage, [cx, cy]: [f32; 2], circles: &[(f32, f32)], color: [u8; 3]) {
+    let reach = circles.iter().map(|&(radius, _)| radius).fold(0.0, f32::max) + 1.0;
+    paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
+        let far = (x - cx).hypot(y - cy);
+        circles.iter().map(|&(radius, alpha)| (1.1 - (far - radius).abs()).clamp(0.0, 1.0) * alpha).sum()
+    });
+}
+
+/// The first `part` (0 to 1) of a rim `wide` wide, clockwise from the top.
+fn arc(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, wide: f32, part: f32, color: [u8; 3]) {
+    let reach = radius + 1.0;
+    paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
+        let far = (x - cx).hypot(y - cy);
+        let turn = (x - cx).atan2(cy - y).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
+        if turn > part { 0.0 } else { (radius - far + 0.5).clamp(0.0, 1.0) * (far - (radius - wide) + 0.5).clamp(0.0, 1.0) }
+    });
+}
+
 fn diamond(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, color: [u8; 3]) {
     let reach = radius + 1.0;
     paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
@@ -834,13 +1266,31 @@ fn line(image: &mut RgbaImage, [ax, ay]: [f32; 2], [bx, by]: [f32; 2], wide: f32
 mod tests {
     use super::*;
 
-    const LINE_OF_52: &str = "[C4T]|0|47|15|16384|260000|3|2|1|520000|1";
+    /// A Dragon Knight's state line with these nodes at these levels.
+    fn knight(free: i32, taken: &[(usize, u8)]) -> String {
+        line_of(free, 2, 127, taken, "4|0|0")
+    }
+
+    fn line_of(free: i32, line: u8, gates: u32, taken: &[(usize, u8)], ascend: &str) -> String {
+        let mut levels = vec!['0'; 112];
+        for &(id, level) in taken {
+            levels[id] = char::from(b'0' + level);
+        }
+        format!("[C4T]|0|{free}|{line}|{}|{gates}|260000|{ascend}|520000|{}", levels.iter().collect::<String>(), u8::from(line == 2))
+    }
 
     fn open(line: &str) -> Window {
-        let mut window = Window { state: State::read(line).map(|(state, _)| state), ..Window::default() };
+        let mut window = Window::default();
+        window.set_state(State::read(line).unwrap().0);
         window.show();
         window.fit();
         window
+    }
+
+    /// Close enough to node `id` for its choices.
+    fn close_to(window: &mut Window, id: usize) {
+        window.zoom = 1.0;
+        window.center = window.tree.node(id).unwrap().at;
     }
 
     fn middle(window: &Window, name: &str) -> [f32; 2] {
@@ -848,28 +1298,43 @@ mod tests {
         [x + width / 2.0, y + height / 2.0]
     }
 
+    fn id_of(tree: &Tree, name: &str) -> usize {
+        tree.nodes.iter().find(|node| node.name == name).unwrap().id
+    }
+
     #[test]
     fn reads_the_servers_state() {
-        let (state, open) = State::read(LINE_OF_52).unwrap();
-        assert!(!open && state.can_ascend);
+        let (state, open) = State::read(&line_of(47, 2, 33, &[(1, 1), (57, 3), (111, 8)], "3|2|1")).unwrap();
+        assert!(!open && state.can_ascend && state.has_skills() && state.open(0) && state.open(5) && !state.open(1));
         assert_eq!((state.free, state.ascend_free, state.ascendancy, state.notables), (47, 3, 2, 1));
-        assert_eq!((1..=56).filter(|&id| state.has(id)).collect::<Vec<_>>(), [1, 2, 3, 4, 45]);
-        assert!(State::read("[C4T]|1|52|0|0|260000|4|0|0|520000|0").unwrap().1);
+        assert_eq!((state.levels[1], state.levels[57], state.levels[111], state.levels[2]), (1, 3, 8, 0));
+        assert!(State::read("[C4T]|1|52|1|000|96|260000|4|0|0|520000|0").unwrap().1);
         assert_eq!(State::read("[Tree] hello"), None);
         assert_eq!(State::read("[C4T]|1|2"), None);
+        assert_eq!(State::read("[C4T]|1|52|1|00x|96|260000|4|0|0|520000|0"), None);
     }
 
     #[test]
     fn the_tree_is_whole() {
         let tree = Tree::load();
+        assert_eq!(tree.nodes.len(), 111);
+        assert_eq!(tree.nodes.iter().position(|node| node.skill.is_some()), Some(56));
+        let everything = State { gates: 127, line: 2, ..State::default() };
         for (index, node) in tree.nodes.iter().enumerate() {
             assert_eq!(node.id, index + 1);
             assert!(node.stats.keys().all(|key| tree.stats.contains_key(key)), "{}", node.name);
-            assert!(node.at[0].hypot(node.at[1]) < REACH);
-            assert!(!tree.path(|id| id == 0, node.id).is_empty(), "{} can't be reached", node.name);
+            assert!(node.at[0].hypot(node.at[1]) < REACH[usize::from(node.skill.is_some())]);
+            assert!(node.gate < tree.gates.len());
+            assert!(!tree.path(&everything, node.id).is_empty(), "{} can't be reached", node.name);
+            for &near in node.near.iter().filter(|&&near| near != 0 && node.skill.is_some()) {
+                assert!(tree.node(near).unwrap().near.contains(&node.id), "{} and {near}", node.name);
+            }
             for other in &tree.nodes[..index] {
                 let apart = (node.at[0] - other.at[0]).hypot(node.at[1] - other.at[1]);
-                assert!(apart > node.kind.radius() + other.kind.radius(), "{} is on {}", node.name, other.name);
+                // Two skills also need room for the choices beside them.
+                let room = if node.skill.is_some() && other.skill.is_some() { 2.0 * (CHOICE[0] + CHOICE[1]) } else { 0.0 };
+                let level = (node.at[1] - other.at[1]).abs() < 2.0 * CHOICE[1];
+                assert!(apart > node.kind.radius() + other.kind.radius() && (!level || apart > room), "{} is on {}", node.name, other.name);
             }
         }
     }
@@ -877,27 +1342,84 @@ mod tests {
     #[test]
     fn finds_the_shortest_way_in_the_order_it_can_be_taken() {
         let tree = Tree::load();
-        assert_eq!(tree.path(|id| id == 0, 1), [1]);
-        let path = tree.path(|id| id == 0, 6);
+        let mut state = State { gates: 127, line: 2, ..State::default() };
+        assert_eq!(tree.path(&state, 1), [1]);
+        let path = tree.path(&state, 6);
         assert_eq!((path.len(), path[0], path[4]), (5, 1, 6));
         // Node 5 is next to the next branch's 4 (12).
-        assert_eq!(tree.path(|id| id == 0 || id == 5, 12), [12]);
-        assert!(tree.path(|id| id <= 6, 6).is_empty());
+        state.levels[5] = 1;
+        assert_eq!(tree.path(&state, 12), [12]);
+        assert!(tree.path(&state, 5).is_empty());
+        // The inner skills are open from the start, the outer ones through them.
+        let bash = id_of(&tree, "Bash");
+        assert_eq!(tree.path(&state, bash), [bash]);
+        let path = tree.path(&state, id_of(&tree, "Storm Slash"));
+        assert_eq!(path.len(), 5, "a skill a ring");
+    }
+
+    #[test]
+    fn closed_gates_stop_the_way() {
+        let tree = Tree::load();
+        let (bash, pierce, storm) = (id_of(&tree, "Bash"), id_of(&tree, "Pierce"), id_of(&tree, "Storm Slash"));
+        let state = State { gates: 1, line: 2, free: 30, ..State::default() };
+        assert_eq!(tree.plan(&state, pierce, 0), Err(Refusal::Gate(1)));
+        assert_eq!(tree.plan(&state, storm, 1), Err(Refusal::Gate(4)));
+        assert_eq!(tree.plan(&state, 6, 0), Err(Refusal::Gate(5)));
+        assert_eq!(tree.plan(&state, bash, 0).unwrap().cost, 1);
+    }
+
+    #[test]
+    fn plans_ranks_choices_and_keystones() {
+        let tree = Tree::load();
+        let bash = id_of(&tree, "Bash");
+        let mut state = State { gates: 127, line: 2, free: 100, ..State::default() };
+        // Three ranks and one for the choice.
+        let plan = tree.plan(&state, bash, 2).unwrap();
+        assert_eq!((plan.cost, plan.command()), (4, format!("@tree add {bash}b")));
+        state.levels[bash] = 2;
+        assert_eq!(tree.plan(&state, bash, 0).unwrap().command(), format!("@tree add {bash}"));
+        assert_eq!(tree.plan(&state, bash, 1).unwrap().cost, 2);
+        state.levels[bash] = 3;
+        assert_eq!(tree.plan(&state, bash, 0), Err(Refusal::Taken));
+        state.levels[bash] = 7;
+        assert_eq!((tree.plan(&state, bash, 1), tree.plan(&state, bash, 2)), (Err(Refusal::Taken), Err(Refusal::Other)));
+        assert_eq!(tree.used(&state), 4);
+        // A keystone: seven nodes on the way, then three points. Two at most.
+        assert_eq!(tree.plan(&state, 49, 0).unwrap().cost, 10);
+        (state.levels[51], state.levels[52]) = (1, 1);
+        assert_eq!(tree.plan(&state, 49, 0), Err(Refusal::Keystones));
+        assert_eq!(tree.used(&state), 10);
+        // For the other classes it's a node like the others.
+        state.line = 1;
+        assert_eq!(tree.plan(&state, 49, 0).unwrap().cost, 8);
     }
 
     #[test]
     fn a_click_takes_the_way_there_only_with_the_points_for_it() {
-        let mut window = open("[C4T]|0|5|0|0|260000|4|0|0|520000|1");
+        let mut window = open(&line_of(5, 1, 97, &[], "4|0|0"));
         assert_eq!(window.click(middle(&window, "tree_node_2")).as_deref(), Some("@tree add 1 2"));
-        assert_eq!(window.click(middle(&window, "tree_node_8")), None, "seven nodes, five points");
+        assert_eq!(window.click(middle(&window, "tree_node_8")), None, "six nodes, five points");
+        assert!(!window.button_boxes().iter().any(|(name, _)| name == "tree_node_57"), "only the Knight line has skills");
         // Nothing taken: nothing to reset.
         assert_eq!(window.click(middle(&window, "tree_reset")), None);
         assert_eq!(window.click(middle(&window, "tree_reset")), None);
     }
 
     #[test]
+    fn a_skills_choices_are_beside_it_up_close() {
+        let mut window = open(&knight(3, &[]));
+        let bash = id_of(&window.tree, "Bash");
+        assert!(!window.button_boxes().iter().any(|(name, _)| *name == format!("tree_node_{bash}a")), "too small from afar");
+        assert_eq!(window.click(middle(&window, &format!("tree_node_{bash}"))), Some(format!("@tree add {bash}")));
+        close_to(&mut window, bash);
+        assert_eq!(window.click(middle(&window, &format!("tree_node_{bash}a"))), None, "four points");
+        window.set_state(State::read(&knight(4, &[])).unwrap().0);
+        assert_eq!(window.click(middle(&window, &format!("tree_node_{bash}a"))), Some(format!("@tree add {bash}a")));
+    }
+
+    #[test]
     fn a_reset_asks_twice() {
-        let mut window = open(LINE_OF_52);
+        let mut window = open(&line_of(47, 2, 127, &[(1, 1)], "3|2|1"));
         let (reset, ascend) = (middle(&window, "tree_reset"), middle(&window, "ascend_reset"));
         assert_eq!(window.click(reset), None);
         assert_eq!(window.click(ascend), None, "another button is another question");
@@ -909,33 +1431,33 @@ mod tests {
 
     #[test]
     fn picks_an_ascendancy_and_its_notables() {
-        let mut window = open("[C4T]|0|5|0|0|260000|1|0|0|520000|1");
+        let mut window = open(&line_of(5, 2, 127, &[], "1|0|0"));
         assert_eq!(window.click(middle(&window, "ascend_class_3")), None);
         assert_eq!(window.click(middle(&window, "ascend_choose")).as_deref(), Some("@ascend pick 3"));
-        let mut window = open("[C4T]|0|5|0|0|260000|1|3|2|520000|1");
+        let mut window = open(&line_of(5, 2, 127, &[], "1|3|2"));
         assert_eq!(window.click(middle(&window, "ascend_notable_2")), None, "taken");
         assert_eq!(window.click(middle(&window, "ascend_notable_6")).as_deref(), Some("@ascend add 6"));
         // Another job has no ascendancy.
-        let window = open("[C4T]|0|5|0|0|260000|1|0|0|520000|0");
+        let window = open(&line_of(5, 1, 97, &[], "1|0|0"));
         assert!(!window.button_boxes().iter().any(|(name, _)| name.starts_with("ascend")));
     }
 
     #[test]
     fn drags_and_zooms_on_the_pointer() {
-        let mut window = open(LINE_OF_52);
-        let from = middle(&window, "tree_node_9");
+        let mut window = open(&knight(47, &[(1, 1)]));
+        let from = middle(&window, "tree_node_60");
         window.press(from);
         window.drag_to([from[0] + 2.0, from[1]]);
         assert!(!window.drop_drag(), "a small slip is still a click");
         window.press(from);
         window.drag_to([from[0] + 40.0, from[1] + 10.0]);
         assert!(window.drop_drag());
-        let to = middle(&window, "tree_node_9");
+        let to = middle(&window, "tree_node_60");
         assert!((to[0] - from[0] - 40.0).abs() < 0.1 && (to[1] - from[1] - 10.0).abs() < 0.1);
         let before = window.zoom();
         assert!(window.wheel(to, -2));
         assert!(window.zoom() > before);
-        let after = middle(&window, "tree_node_9");
+        let after = middle(&window, "tree_node_60");
         assert!((after[0] - to[0]).abs() < 0.1 && (after[1] - to[1]).abs() < 0.1, "the node stays under the pointer");
         assert!(!window.wheel([0.0, 0.0], 1), "beside the window");
     }
