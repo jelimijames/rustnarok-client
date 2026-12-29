@@ -369,6 +369,8 @@ impl App {
         pet_window.auto_allowed = pet_window.egg.is_some_and(|egg| self.pets.auto_eggs.contains(&egg));
         let players_first = game.players_first(self.modifiers.shift_key());
         let message = |id: usize| messages.get(id).map_or("", String::as_str);
+        let on_tree = game.passive_tree.frame.open && game.top_at(pointer.0, assets.message.size) == Some(Top::Esc(W::PassiveTree));
+        game.passive_tree.prepare(gpu, pointer.0, on_tree);
 
         // The map's moving RSM 2 models, posed for now.
         game.world.animate(gpu, now);
@@ -2893,6 +2895,9 @@ impl App {
         if let Some(choice) = &game.cart_choice {
             let sprites = (&game.cart_sprites, &cart_frames);
             choice.draw(shop_layer.window_of(Top::CartChoice), &assets.chrome, &assets.cart_choice, sprites, messages, pointer.0);
+        }
+        if game.passive_tree.frame.open {
+            game.passive_tree.draw(shop_layer.esc(W::PassiveTree), &mut tooltip, &assets.chrome, font, pointer.0, on_tree);
         }
         // The battleground queue, and its question: applying, leaving, or entering with the time left.
         if game.queue_window.frame.open {

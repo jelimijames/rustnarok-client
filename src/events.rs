@@ -600,6 +600,7 @@ impl App {
                     map_type: None,
                     battle: battleground::Battle::default(),
                     queue_window: battle_queue::QueueWindow::default(),
+                    passive_tree: passive_tree::Window::default(),
                     memorial: memorial::Window::default(),
                     memorial_asked: false,
                     storage_log: None,
@@ -1544,6 +1545,14 @@ impl App {
                     && let Some((_, arrived)) = &mut game.pending
                 {
                     *arrived = Some(Instant::now());
+                }
+            }
+            // The passive tree's state comes as chat; the window takes it instead of the log.
+            MapEvent::Chat { message, .. } if passive_tree::State::read(&message).is_some() => {
+                let (state, open) = passive_tree::State::read(&message).unwrap();
+                game.passive_tree.state = Some(state);
+                if open {
+                    game.passive_tree.show();
                 }
             }
             // In a chat room, talk goes to its window.

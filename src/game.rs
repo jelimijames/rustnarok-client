@@ -902,6 +902,7 @@ impl Game {
             esc(BattleQueue, self.queue_window.covers(cursor)),
             self.storage_log.as_ref().is_some_and(|log| log.covers(cursor)).then_some(Top::GuildStorageLog),
             self.cart_choice.as_ref().is_some_and(|choice| choice.hit(cursor).is_some()).then_some(Top::CartChoice),
+            esc(PassiveTree, self.passive_tree.hit(cursor).is_some()),
             esc(Memorial, self.memorial.frame.open && self.memorial.hit(cursor).is_some()),
             esc(PackagePick, self.package_pick.as_ref().is_some_and(|pick| pick.hit(cursor).is_some())),
             esc(FriendAsked, asked(self.friend_asked.is_some())),
@@ -3471,6 +3472,16 @@ impl Game {
             || self.minimap_window.naming()
     }
 
+    /// Opens the passive tree and asks the server how it stands, or closes it.
+    pub(crate) fn toggle_passive_tree(&mut self) {
+        if self.passive_tree.frame.open {
+            self.passive_tree.close();
+        } else {
+            self.passive_tree.show();
+            let _ = self.session.chat(&self.me.name, "@tree ui");
+        }
+    }
+
     /// Opens the memorial window and puts it first for Esc.
     pub(crate) fn show_memorial(&mut self) {
         self.memorial.frame.open = true;
@@ -3541,6 +3552,7 @@ impl Game {
         }
         self.basic_info.menu_open = false;
         self.equipment.swapping = false;
+        self.passive_tree.close();
         self.close_macro_window();
         self.emotion_list = None;
         self.world_map = None;
@@ -4146,7 +4158,7 @@ impl Game {
         let (info, hotkeys, inventory, equipment) = (self.basic_info.height(), self.hotkeys.height(), self.inventory.height(), self.equipment.height());
         let (skills, storage, party, guild) = (self.skill_window.height(), self.storage.height(), self.party_window.height(), self.guild_window.height());
         let (clan, cart, memorial, say) = (self.clan_window.height(), self.cart.height(), self.memorial.height(), self.say.size()[1]);
-        let search = self.storage.search_window.height();
+        let (search, tree) = (self.storage.search_window.height(), self.passive_tree.height());
         let owners =
             [self.guild.is_some(), self.clan.is_some(), self.cart.cart.is_some(), self.pet.is_some(), self.mercenary.is_some(), self.homunculus.is_some()];
         let details = self.quest_window.frame.open && self.quest_window.picked.is_some();
@@ -4177,6 +4189,7 @@ impl Game {
             own(&mut self.achievement_window.frame, achievement::HEIGHT),
             own(&mut self.memorial.frame, memorial),
             own(&mut self.deal_frame, shop::DEAL_SIZE[1]),
+            title(&mut self.passive_tree.frame, tree, Top::Esc(PassiveTree)),
             title(&mut self.queue_window.frame, battle_queue::HEIGHT, Top::Esc(BattleQueue)),
         ];
         // Another player's equipment, a member too, ahead of the other windows that come and go (`chained` keeps
@@ -4532,6 +4545,7 @@ impl Game {
             ChatSettings => self.chat.settings.is_some(),
             PartyBooking => self.booking.is_some(),
             BattleQueue => self.queue_window.frame.open,
+            PassiveTree => self.passive_tree.frame.open,
             Memorial => self.memorial.frame.open,
             MemorialAsked => self.memorial_asked,
             PackagePick => self.package_pick.is_some(),
@@ -4884,6 +4898,7 @@ impl Game {
             ChatSettings => self.chat.settings = None,
             PartyBooking => self.booking = None,
             BattleQueue => self.queue_window.frame.open = false,
+            PassiveTree => self.passive_tree.close(),
             Memorial => {
                 self.memorial.frame.open = false;
                 self.memorial_asked = false;
@@ -5784,6 +5799,7 @@ mod tests {
         ("package", 1, 0),
         // The window docked right of the party window.
         ("party", 1, 1),
+        ("passive_tree", 1, 0),
         ("pet", 1, 0),
         // Its scroll thumb is dragged with it.
         ("pick_list", 0, 1),

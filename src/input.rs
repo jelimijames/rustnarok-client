@@ -833,6 +833,12 @@ impl App {
                 }
                 _ => {}
             },
+            // The passive tree: a click may send the server a chat command.
+            Scene::Game(game) if on(Esc(W::PassiveTree)) => {
+                if let Some(command) = game.passive_tree.click(cursor) {
+                    let _ = game.session.chat(&game.me.name, &command);
+                }
+            }
             // The queue window: a battleground picked, applying, cancelling.
             Scene::Game(game) if on(Esc(W::BattleQueue)) && game.queue_window.hit(cursor, &self.battlegrounds, game.queued.is_some()).is_some() => {
                 match game.queue_window.hit(cursor, &self.battlegrounds, game.queued.is_some()) {
@@ -2019,6 +2025,7 @@ impl App {
             game.drag_frames(cursor);
             // The windows that keep their own place or more than a frame, the corner grips and the scroll thumbs.
             game.chat.drag_to(self.cursor);
+            game.passive_tree.drag_to(self.cursor);
             game.inventory.resize_to(self.cursor);
             game.cart.resize_to(self.cursor);
             game.storage.resize_to(self.cursor);
@@ -2694,6 +2701,8 @@ impl App {
                 .is_some_and(|menu| menu.frame(&game.npc_menu).local(self.cursor, menu.size()[1]).is_some());
             let on_settings =
                 self.assets.as_ref().is_some_and(|assets| game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::GameSettings)));
+            let on_tree =
+                self.assets.as_ref().is_some_and(|assets| game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::PassiveTree)));
             match game.window_at(self.cursor) {
                 // Aiming, the wheel picks the level (up raises it), wherever the pointer is.
                 _ if game.targeting.is_some() => {
@@ -2705,6 +2714,7 @@ impl App {
                 _ if game.chat.settings.as_ref().is_some_and(|settings| settings.hit(self.cursor).is_some()) => {
                     game.chat.settings.as_mut().unwrap().scroll(rows)
                 }
+                _ if on_tree => _ = game.passive_tree.wheel(self.cursor, rows),
                 // Three rows a notch, as the chat's.
                 _ if game.talks.wheel(self.cursor, rows * 3, &self.font) => {}
                 // Over Game Settings' open skin list, or its Extras page when that has more rows than it shows, the wheel
@@ -3054,6 +3064,7 @@ impl App {
                     | slid
                     | member_held
                     | game.chat.drop_drag()
+                    | game.passive_tree.drop_drag()
                     | game.shop.as_mut().is_some_and(|shop| shop.frames.iter_mut().fold(false, |moved, frame| frame.drop_drag() | moved))
                     | game.card_view.as_mut().is_some_and(|view| view.drop_drag())
                     | game.item_window.as_mut().is_some_and(|window| window.drop_drag())
@@ -3359,6 +3370,12 @@ impl App {
             if game.memorial.hit(cursor) == Some(memorial::Hit::Title(TitleHit::Title)) {
                 game.memorial.frame.start_drag(cursor);
             }
+            return;
+        }
+        if let Scene::Game(game) = &mut self.scene
+            && top == Some(Esc(W::PassiveTree))
+        {
+            game.passive_tree.press(cursor);
             return;
         }
         // The package pick moves by any spot that's no control; a press picks a set or works a list's bar.
@@ -3908,6 +3925,13 @@ impl App {
         let Scene::Game(game) = &mut self.scene else { return };
         let music_was_on = self.sound.on[0];
         let command = chat::lower_command(game.chat.input.trim());
+        // The passive tree's window in place of its commands' NPC menus.
+        if matches!(command.as_str(), "/tree" | "@tree" | "@ascend") {
+            let line = std::mem::take(&mut game.chat.input);
+            game.chat.sent(&line);
+            game.toggle_passive_tree();
+            return;
+        }
         if let Some(typed) = navigation::typed(&command, NAVI_SERVICES) {
             let line = std::mem::take(&mut game.chat.input);
             game.chat.sent(&line);
@@ -4049,6 +4073,16 @@ impl App {
                 bar: if game.hotkeys.tab() == 0 { 1 } else { 2 },
             },
         );
+        // Alt+P opens the passive tree, unless the player's keys give it to something else.
+        if fired.is_none()
+            && self.modifiers.alt_key()
+            && !event.repeat
+            && event.physical_key == winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::KeyP)
+            && let Scene::Game(game) = &mut self.scene
+        {
+            game.toggle_passive_tree();
+            return true;
+        }
         fired.is_some_and(|fired| self.perform_shortcut(fired))
     }
 

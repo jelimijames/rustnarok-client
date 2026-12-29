@@ -1,0 +1,126 @@
+[
+ {
+  "name": "Blademaster",
+  "th": "จอมดาบ",
+  "skills": "ดาบสองมือ: Bash, Bowling Bash, Wind Cutter, Storm Slash",
+  "notables": [
+   [
+    "Thousand Cuts",
+    "Bash และ Traumatic Blow แรงขึ้นตามเลเวล, ความเร็วโจมตี +10%"
+   ],
+   [
+    "Crashing Tide",
+    "Bowling Bash, Magnum Break และ Charge Attack แรงขึ้นตามเลเวล"
+   ],
+   [
+    "Gale Edge",
+    "Wind Cutter และ Sonic Wave แรงขึ้นตามเลเวล"
+   ],
+   [
+    "Storm Heart",
+    "Storm Slash +10%, Hack and Slasher +35%"
+   ],
+   [
+    "Duelist",
+    "CRI +20, ดาเมจคริติคอล +20%"
+   ],
+   [
+    "Blade Dance",
+    "ลดดาเมจระยะใกล้ 15%, FLEE +40, ดีเลย์สกิล -10%"
+   ]
+  ]
+ },
+ {
+  "name": "Lancer",
+  "th": "ขุนหอก",
+  "skills": "หอก: Pierce, Spiral Pierce, Hundred Spear, Dragonic Pierce",
+  "notables": [
+   [
+    "Relentless Thrust",
+    "Pierce, Spear Stab และ Phantom Thrust แรงขึ้นตามเลเวล"
+   ],
+   [
+    "Spiral Fang",
+    "Spiral Pierce และ Vital Strike แรงขึ้นตามเลเวล"
+   ],
+   [
+    "Cavalry Sweep",
+    "Brandish Spear และ Spear Boomerang แรงขึ้นตามเลเวล"
+   ],
+   [
+    "Hundredfold",
+    "Hundred Spear แรงขึ้นตามเลเวล, Dragonic Pierce +90%"
+   ],
+   [
+    "Giant Slayer",
+    "ดาเมจใส่บอส +20%, เจาะ DEF บอส 30%, เจาะ RES 20%"
+   ],
+   [
+    "Vanguard",
+    "MaxHP +15%, ลดดาเมจระยะไกล 15%"
+   ]
+  ]
+ },
+ {
+  "name": "Dragonlord",
+  "th": "จ้าวมังกร",
+  "skills": "ลมหายใจมังกรและ HP: Dragon Breath, Ignition Break, Dragonic Breath",
+  "notables": [
+   [
+    "Ancient Breath",
+    "Dragon Breath ทั้งสองธาตุแรงขึ้นตามเลเวล"
+   ],
+   [
+    "Ember Core",
+    "Ignition Break และ Magnum Break แรงขึ้นตามเลเวล"
+   ],
+   [
+    "Dragon Heart",
+    "Dragonic Breath +50%, Dragonic Aura +50%"
+   ],
+   [
+    "Dragon Blood",
+    "MaxHP +25%, MaxSP +25%"
+   ],
+   [
+    "Scaled Hide",
+    "ลดดาเมจทุกแบบ 12%"
+   ],
+   [
+    "Wingbeat",
+    "เวลาร่าย -30%, ดีเลย์สกิล -20%"
+   ]
+  ]
+ },
+ {
+  "name": "Warlord",
+  "th": "จอมทัพ",
+  "skills": "Servant Weapon, Madness Crusher และการสวนกลับ",
+  "notables": [
+   [
+    "Servant Legion",
+    "Servant Weapon, Phantom และ Demolition +60%"
+   ],
+   [
+    "Earthshaker",
+    "Madness Crusher +50%, Bowling Bash แรงขึ้นตามเลเวล"
+   ],
+   [
+    "Shockwave",
+    "Sonic Wave แรงขึ้นตามเลเวล, Death Bound +200%"
+   ],
+   [
+    "War Cry",
+    "ATK +12%, ทุก Trait +5"
+   ],
+   [
+    "Blood Rage",
+    "โอกาส 5% ดูดเลือด 3% ของดาเมจ, MaxHP +10%"
+   ],
+   [
+    "Last Bastion",
+    "ลดดาเมจทุกแบบ 8%, ทุกสเตตัส +10"
+   ]
+  ]
+ }
+]

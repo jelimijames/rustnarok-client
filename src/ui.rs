@@ -57,6 +57,7 @@ pub(crate) mod npc_say;
 pub(crate) mod options;
 pub(crate) mod package;
 pub(crate) mod party;
+pub(crate) mod passive_tree;
 pub(crate) mod pet;
 pub(crate) mod pick_list;
 pub(crate) mod pickup;

@@ -142,6 +142,8 @@ pub enum WindowId {
     AwayMessage,
     /// The memorial dungeon window.
     Memorial,
+    /// The passive tree.
+    PassiveTree,
     /// Destroy asks yes or no in the message box.
     MemorialAsked,
     /// A package box's set pick.
@@ -261,6 +263,7 @@ impl WindowId {
         Self::PartyBooking,
         Self::BattleQueue,
         Self::Memorial,
+        Self::PassiveTree,
         Self::MemorialAsked,
         Self::PackagePick,
         Self::PackageAsked,
@@ -366,6 +369,7 @@ impl WindowId {
             Self::FriendSetup => "FriendSetup",
             Self::AwayMessage => "AwayMessage",
             Self::Memorial => "Memorial",
+            Self::PassiveTree => "PassiveTree",
             Self::MemorialAsked => "MemorialAsked",
             Self::PackagePick => "PackagePick",
             Self::PackageAsked => "PackageAsked",

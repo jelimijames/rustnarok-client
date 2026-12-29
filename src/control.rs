@@ -1477,6 +1477,7 @@ fn game_state(app: &App, game: &Game) -> Value {
                 .flatten()
                 .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
+        .chain(game.passive_tree.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(game.memorial.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(
             game.emotion_list.iter().flat_map(crate::emotion_list::List::button_boxes).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
@@ -2570,6 +2571,16 @@ fn game_state(app: &App, game: &Game) -> Value {
         json!(blocks.iter().map(|block| json!({"id": block.id, "title": block.title, "summary": block.summary, "hunts": block.hunts})).collect::<Vec<_>>());
     // Every quest the quest window lists, as it shows them: title, summary, hunt lines and time left.
     state["quests"] = quests_state(&game.quests, &app.quest_texts, &app.messages, crate::memorial::unix_now());
+    // The passive tree as the server last told it (null before that), and how it's shown.
+    state["passive_tree"] = json!(game.passive_tree.state.map(|tree| json!({
+        "free": tree.free,
+        "taken": (1..=56).filter(|&id| tree.has(id)).collect::<Vec<_>>(),
+        "ascendancy": tree.ascendancy,
+        "ascend_free": tree.ascend_free,
+        "notables": (1..=6).filter(|at| tree.notables & (1 << (at - 1)) != 0).collect::<Vec<_>>(),
+        "zoom": game.passive_tree.zoom(),
+        "center": game.passive_tree.center(),
+    })));
     // The new-quest icon up, and the progress banners showing.
     state["quest_icon"] = json!(game.quest_icon);
     state["quest_banners"] = json!(game.banners.texts());
@@ -2756,6 +2767,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("party_question", Fair),
         ("party_window", Fair),
         ("party_window_size", Fair),
+        ("passive_tree", Fair),
         ("pet", Fair),
         ("pickup_popup", Fair),
         ("player", Fair),
