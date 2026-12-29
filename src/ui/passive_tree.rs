@@ -1880,6 +1880,26 @@ fn backdrop(line: u8, size: [u32; 2], scale: f32) -> RgbaImage {
 /// The class lines' paintings: square, dark in the middle, their motifs in the corners the wheel leaves free.
 fn painting(line: u8) -> Option<&'static [u8]> {
     match line {
+        2 => Some(include_bytes!("../../assets/passive_tree/knight.jpg")),
+        3 => Some(include_bytes!("../../assets/passive_tree/crusader.jpg")),
+        4 => Some(include_bytes!("../../assets/passive_tree/wizard.jpg")),
+        5 => Some(include_bytes!("../../assets/passive_tree/sage.jpg")),
+        6 => Some(include_bytes!("../../assets/passive_tree/hunter.jpg")),
+        7 => Some(include_bytes!("../../assets/passive_tree/bard.jpg")),
+        8 => Some(include_bytes!("../../assets/passive_tree/dancer.jpg")),
+        9 => Some(include_bytes!("../../assets/passive_tree/priest.jpg")),
+        10 => Some(include_bytes!("../../assets/passive_tree/monk.jpg")),
+        11 => Some(include_bytes!("../../assets/passive_tree/blacksmith.jpg")),
+        12 => Some(include_bytes!("../../assets/passive_tree/alchemist.jpg")),
+        13 => Some(include_bytes!("../../assets/passive_tree/assassin.jpg")),
+        14 => Some(include_bytes!("../../assets/passive_tree/rogue.jpg")),
+        15 => Some(include_bytes!("../../assets/passive_tree/gunslinger.jpg")),
+        16 => Some(include_bytes!("../../assets/passive_tree/kagerou.jpg")),
+        17 => Some(include_bytes!("../../assets/passive_tree/oboro.jpg")),
+        18 => Some(include_bytes!("../../assets/passive_tree/star.jpg")),
+        19 => Some(include_bytes!("../../assets/passive_tree/soul.jpg")),
+        20 => Some(include_bytes!("../../assets/passive_tree/summoner.jpg")),
+        21 => Some(include_bytes!("../../assets/passive_tree/supernovice.jpg")),
         22 => Some(include_bytes!("../../assets/passive_tree/druid.jpg")),
         _ => None,
     }
@@ -1948,10 +1968,9 @@ mod tests {
     #[test]
     fn a_painting_keeps_its_corners() {
         for line in &FILE.lines {
-            if let Some(file) = painting(line.number) {
-                let picture = image::load_from_memory(file).unwrap();
-                assert_eq!(picture.width(), picture.height(), "line {}", line.number);
-            }
+            let file = painting(line.number).unwrap_or_else(|| panic!("line {} has no painting", line.number));
+            let picture = image::load_from_memory(file).unwrap();
+            assert_eq!(picture.width(), picture.height(), "line {}", line.number);
         }
         // Red, green, blue and white corners: still there on a wide, a high and a square canvas.
         let colors = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255; 4]].map(Rgba);
