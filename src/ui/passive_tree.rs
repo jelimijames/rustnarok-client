@@ -9,11 +9,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 use image::{Rgba, RgbaImage};
+use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::SkillInfo;
 use rustnarok_client::text::Font;
 use serde::Deserialize;
 
-use crate::render::{Gpu, Texture};
+use crate::render::{Gpu, Texture, load_image};
 use crate::window::{self, Chrome, Frame, TITLE_HEIGHT, TitleHit};
 use crate::{Layer, contains, screen, screen_scale, skills};
 
@@ -31,6 +32,13 @@ const REACH: [f32; 2] = [495.0, 1075.0];
 const MOST_ZOOM: f32 = 2.0;
 /// From this zoom the names show, and a skill's two choices can be pressed.
 const CLOSE: f32 = 0.62;
+/// The circle round the core, where the innermost skills hang, and the band round the skills with the sectors' names.
+const CORE_EDGE: f32 = 474.0;
+const BAND: [f32; 2] = [1004.0, 1066.0];
+/// How many threads draw the tree, a strip of it each.
+const STRIPS: u32 = 12;
+/// Half a sector's width, in degrees.
+const SECTOR_HALF: f32 = 32.0;
 /// How far beside a skill its choices are, and their radius.
 const CHOICE: [f32; 2] = [40.0, 12.0];
 /// How far the pointer goes before a press on the tree is a drag, not a click.
@@ -41,6 +49,11 @@ const DIM: [u8; 3] = [140, 138, 132];
 const GOLD: [u8; 3] = [255, 205, 95];
 const GREEN: [u8; 3] = [130, 220, 130];
 const RED: [u8; 3] = [240, 120, 105];
+/// The frames' metal: of what's still closed, what can be taken, and the ornaments.
+const IRON: [u8; 3] = [98, 97, 112];
+const BRONZE: [u8; 3] = [150, 122, 80];
+const PALE: [u8; 3] = [240, 240, 248];
+const NIGHT: [u8; 3] = [9, 9, 14];
 /// Each sector's colour, in the tree's order.
 const SECTORS: [[u8; 3]; 5] = [[232, 92, 78], [112, 162, 250], [242, 152, 62], [224, 202, 112], [116, 206, 104]];
 /// Each branch's colour, in the tree's order.
@@ -470,6 +483,17 @@ struct Drawn {
     scale: f32,
     state: Option<State>,
     plan: Plan,
+    /// The node under the pointer.
+    hover: Option<usize>,
+}
+
+/// The same for the panel.
+#[derive(Clone, PartialEq)]
+struct DrawnPanel {
+    size: [u32; 2],
+    state: Option<State>,
+    looked: usize,
+    hit: Option<Hit>,
 }
 
 pub struct Window {
@@ -486,17 +510,20 @@ pub struct Window {
     /// The reset pressed once, waiting for the second press.
     sure: Option<Hit>,
     picture: Option<(Drawn, Texture)>,
+    /// The panel's cards and buttons, and how wide its big number is.
+    panel: Option<(DrawnPanel, Texture, f32)>,
+    /// The night sky behind the tree, in the picture's size.
+    sky: Option<RgbaImage>,
+    /// The skills' icons, for the tree last shown.
+    icons: HashMap<u16, RgbaImage>,
     solids: Option<Solids>,
 }
 
 struct Solids {
-    panel: Texture,
-    row: Texture,
-    lit: Texture,
     edge: Texture,
     tip: Texture,
-    /// Over the icon of a skill without ranks, and of one whose ring is closed.
-    shade: [Texture; 2],
+    /// The strip over a tooltip, by its node's colour.
+    strips: Vec<([u8; 3], Texture)>,
 }
 
 impl Default for Window {
@@ -511,6 +538,9 @@ impl Default for Window {
             looked: 0,
             sure: None,
             picture: None,
+            panel: None,
+            sky: None,
+            icons: HashMap::new(),
             solids: None,
         };
         let [width, height] = window.size();
@@ -535,6 +565,7 @@ impl Window {
             self.zoom = 0.0;
             self.looked = 0;
             self.tree = Tree::of(state.line);
+            self.icons.clear();
         }
         self.state = Some(state);
     }
@@ -756,17 +787,11 @@ impl Window {
         self.hit(cursor).and_then(|hit| self.plan(hit)).and_then(Result::ok).unwrap_or_default()
     }
 
-    /// The skills' icons, when they show.
-    pub fn icons(&self, info: &HashMap<u16, SkillInfo>) -> Vec<String> {
-        let shown = self.frame.open && self.has_skills();
-        let skills = self.tree.nodes.iter().filter(|_| shown).filter_map(|node| node.skill.as_ref());
-        skills.filter_map(|skill| info.get(&skill.id).map(skills::icon_path)).collect()
-    }
-
-    /// Before the frame borrows the window: follows the screen's size, and rasterizes the tree when it looks different.
-    pub fn prepare(&mut self, gpu: &Gpu, cursor: [f32; 2], on_top: bool) {
+    /// Before the frame borrows the window: follows the screen's size, and rasterizes the tree and the panel when they
+    /// look different.
+    pub fn prepare(&mut self, gpu: &Gpu, (grf, info): (&Grf, &HashMap<u16, SkillInfo>), font: &Font, cursor: [f32; 2], on_top: bool) {
         if !self.frame.open {
-            self.picture = None;
+            (self.picture, self.panel, self.sky) = (None, None, None);
             return;
         }
         let width = self.size()[0];
@@ -775,162 +800,149 @@ impl Window {
             self.fit();
         }
         self.solids.get_or_insert_with(|| Solids {
-            panel: gpu.solid([26, 25, 32, 255]),
-            row: gpu.solid([44, 42, 52, 255]),
-            lit: gpu.solid([66, 62, 76, 255]),
-            edge: gpu.solid([92, 84, 66, 255]),
-            tip: gpu.solid([14, 13, 18, 240]),
-            shade: [gpu.solid([15, 15, 21, 120]), gpu.solid([15, 15, 21, 190])],
+            edge: gpu.solid([112, 94, 62, 255]),
+            tip: gpu.solid([14, 13, 20, 244]),
+            strips: SECTORS.iter().chain(&BRANCHES).map(|&[r, g, b]| ([r, g, b], gpu.solid([r, g, b, 255]))).collect(),
         });
         if self.frame.minimized {
             return;
         }
+        if self.icons.is_empty() {
+            let skills = self.tree.nodes.iter().filter_map(|node| node.skill.as_ref());
+            self.icons = skills.filter_map(|skill| Some((skill.id, load_image(grf, &skills::icon_path(info.get(&skill.id)?)).ok()?))).collect();
+        }
+        let hit = if on_top { self.hit(cursor) } else { None };
+        let pixels = |side: f32| (side * screen_scale()).round().max(1.0) as u32;
         let [_, _, width, height] = self.canvas();
         let drawn = Drawn {
-            size: [width, height].map(|side| (side * screen_scale()).round().max(1.0) as u32),
+            size: [width, height].map(pixels),
             center: self.center,
             scale: self.zoom * screen_scale(),
             state: self.state,
             plan: if on_top { self.planned(cursor) } else { Plan::default() },
+            hover: hit.and_then(|hit| if let Hit::Node(id) | Hit::Choice(id, _) = hit { Some(id) } else { None }),
         };
         if self.picture.as_ref().is_none_or(|(last, _)| *last != drawn) {
-            let picture = gpu.texture(&self.rasterize(&drawn), false);
+            let sky = self.sky.take().filter(|sky| [sky.width(), sky.height()] == drawn.size).unwrap_or_else(|| night(drawn.size, screen_scale()));
+            let picture = gpu.texture(&self.rasterize(&drawn, sky.clone(), font), false);
+            self.sky = Some(sky);
             self.picture = Some((drawn, picture));
         }
-    }
-
-    fn rasterize(&self, drawn: &Drawn) -> RgbaImage {
-        let [width, height] = drawn.size;
-        let middle = [width as f32 / 2.0, height as f32 / 2.0];
-        let at = |[x, y]: [f32; 2]| [middle[0] + (x - drawn.center[0]) * drawn.scale, middle[1] + (y - drawn.center[1]) * drawn.scale];
-        let grow = self.radius(Kind::Small) / Kind::Small.radius() * screen_scale();
-        let mut image = RgbaImage::from_pixel(width, height, Rgba([15, 15, 21, 255]));
-        let state = drawn.state.unwrap_or_default();
-        let start = at([0.0; 2]);
-        for (index, color) in BRANCHES.iter().enumerate() {
-            // A faint light behind each branch.
-            let turn = (index as f32 * 60.0 - 90.0).to_radians();
-            glow(&mut image, at([turn.cos() * 270.0, turn.sin() * 270.0]), 190.0 * drawn.scale, *color, 0.10);
-        }
-        let mut circles = [120.0, 275.0, 430.0].map(|radius| (radius * drawn.scale, 0.45)).to_vec();
-        if state.has_skills() {
-            for (index, color) in SECTORS.iter().enumerate() {
-                let turn = (index as f32 * 72.0 - 90.0).to_radians();
-                glow(&mut image, at([turn.cos() * 740.0, turn.sin() * 740.0]), 330.0 * drawn.scale, *color, 0.09);
-            }
-            circles.extend(self.tree.rings.iter().enumerate().map(|(ring, radius)| (radius * drawn.scale, if state.open(ring) { 0.8 } else { 0.3 })));
-        }
-        rings(&mut image, start, &circles, [84, 79, 96]);
-        let planned = |id: usize| drawn.plan.nodes.contains(&id);
-        for node in self.tree.nodes.iter() {
-            for &near in &node.near {
-                // Every link is listed at both ends, except the start's; the inner skills start from their ring.
-                if near > node.id || near == 0 && node.skill.is_some() {
-                    continue;
-                }
-                let other = self.tree.node(near).map_or([0.0; 2], |node| node.at);
-                let (has, had) = (state.has(node.id), state.has(near));
-                let on_path = (planned(node.id) || has) && (planned(near) || had) && (planned(node.id) || planned(near));
-                let (color, wide) = match (has && had, on_path) {
-                    (true, _) => (GOLD, 4.0),
-                    (_, true) => ([235, 235, 240], 3.0),
-                    _ => ([78, 75, 88], 2.4),
-                };
-                line(&mut image, at(node.at), at(other), wide * grow, color);
-            }
-        }
-        glow(&mut image, start, 60.0 * grow, GOLD, 0.35);
-        disc(&mut image, start, 26.0 * grow, None, [40, 36, 30], 1.0);
-        disc(&mut image, start, 26.0 * grow, Some(3.0 * grow), GOLD, 1.0);
-        disc(&mut image, start, 15.0 * grow, None, GOLD, 0.9);
-        for node in self.tree.nodes.iter() {
-            let (spot, color, radius) = (at(node.at), node.color, node.kind.radius() * grow);
-            let level = state.levels[node.id];
-            let has = level > 0;
-            let open = state.open(node.gate) && node.near.iter().any(|&near| state.has(near));
-            if let Some(skill) = &node.skill {
-                self.rasterize_skill(&mut image, drawn, node, skill, spot, radius, open);
-                continue;
-            }
-            if has {
-                glow(&mut image, spot, radius * 2.1, color, 0.55);
-            }
-            let fill = if has { color } else { color.map(|part| part / 5 + 12) };
-            let edge = match (has, planned(node.id), open) {
-                (true, ..) => GOLD,
-                (_, true, _) => [240, 240, 245],
-                (_, _, true) => color,
-                _ => color.map(|part| part / 3 + 35),
-            };
-            if node.kind == Kind::Trade {
-                square(&mut image, spot, radius, [edge; 2]);
-                let halves = [GREEN, RED].map(|color| if has { color } else { color.map(|part| part / 3 + 10) });
-                square(&mut image, spot, radius - 3.0 * grow, halves);
-            } else if node.kind == Kind::Keystone {
-                diamond(&mut image, spot, radius * 1.25, edge);
-                diamond(&mut image, spot, radius * 1.25 - 3.0 * grow, fill);
-                disc(&mut image, spot, radius * 0.45, None, if has { [255, 250, 235] } else { edge }, 1.0);
-            } else {
-                disc(&mut image, spot, radius, None, fill, 1.0);
-                disc(&mut image, spot, radius, Some(2.2 * grow), edge, 1.0);
-                if node.kind == Kind::Notable {
-                    disc(&mut image, spot, radius * 0.6, Some(2.0 * grow), if has { [255, 250, 235] } else { edge }, 1.0);
-                }
-            }
-        }
-        image
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn rasterize_skill(&self, image: &mut RgbaImage, drawn: &Drawn, node: &Node, skill: &Skill, spot: [f32; 2], radius: f32, open: bool) {
-        let level = drawn.state.map_or(0, |state| state.levels[node.id]);
-        let planned = drawn.plan.nodes.contains(&node.id);
-        let dark = node.color.map(|part| part / 3 + 25);
-        let grow = radius / Kind::Skill.radius();
-        if level > 0 {
-            glow(image, spot, radius * 1.9, node.color, 0.5);
-        }
-        disc(image, spot, radius, None, node.color.map(|part| part / 6 + 12), 1.0);
-        let edge = match (planned, open || level > 0) {
-            (true, _) => [240, 240, 245],
-            (_, true) => node.color,
-            _ => dark,
+        let drawn = DrawnPanel {
+            size: [PANEL - 1.0, height].map(pixels),
+            state: self.state,
+            looked: self.looked,
+            hit: hit.filter(|hit| !matches!(hit, Hit::Title(_) | Hit::Node(_) | Hit::Choice(..) | Hit::Canvas | Hit::Window)),
         };
-        disc(image, spot, radius, Some(3.0 * grow), edge, 1.0);
-        // The ranks go round it in gold.
-        arc(image, spot, radius + 1.5 * grow, 4.5 * grow, f32::from(level.min(skill.ranks)) / f32::from(skill.ranks), GOLD);
-        if self.zoom < CLOSE {
-            return;
-        }
-        for side in [1, 2] {
-            let away = if side == 1 { -CHOICE[0] } else { CHOICE[0] } * drawn.scale;
-            let (at, radius) = ([spot[0] + away, spot[1]], CHOICE[1] * drawn.scale);
-            let taken = usize::from(level) == 6 + side;
-            if taken {
-                glow(image, at, radius * 2.0, GOLD, 0.6);
-            }
-            disc(image, at, radius, None, if taken { GOLD } else { [30, 28, 36] }, 1.0);
-            let edge = match (taken, planned && drawn.plan.side == side, level > 6) {
-                (true, ..) => [255, 250, 235],
-                (_, true, _) => [240, 240, 245],
-                (_, _, true) => [60, 58, 68],
-                _ => edge.map(|part| part / 2 + 40),
-            };
-            disc(image, at, radius, Some(2.0 * grow), edge, 1.0);
+        if self.panel.as_ref().is_none_or(|(last, ..)| *last != drawn) {
+            let (picture, number) = self.rasterize_panel(&drawn, font);
+            self.panel = Some((drawn, gpu.texture(&picture, false), number));
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw<'a>(
-        &'a self,
-        layer: &mut Layer<'a>,
-        tooltip: &mut Layer<'a>,
-        chrome: &'a Chrome,
-        (icons, info): (&'a HashMap<String, Option<Texture>>, &HashMap<u16, SkillInfo>),
-        font: &Font,
-        cursor: [f32; 2],
-        on_top: bool,
-    ) {
+    /// The tree on the sky: drawn in strips, each on its own thread, so that dragging it stays smooth.
+    fn rasterize(&self, drawn: &Drawn, mut sky: RgbaImage, font: &Font) -> RgbaImage {
+        let grow = self.radius(Kind::Small) / Kind::Small.radius() * screen_scale();
+        let brush = &Brush { tree: &self.tree, icons: &self.icons, close: self.zoom >= CLOSE, grow };
+        let width = sky.width();
+        let rows = sky.height().div_ceil(STRIPS).max(1);
+        std::thread::scope(|scope| {
+            for (index, pixels) in sky.chunks_mut((rows * width * 4) as usize).enumerate() {
+                scope.spawn(move || {
+                    let mut strip = RgbaImage::from_raw(width, pixels.len() as u32 / 4 / width, pixels.to_vec()).unwrap();
+                    brush.rasterize_strip(&mut strip, index as u32 * rows, drawn, font);
+                    pixels.copy_from_slice(&strip);
+                });
+            }
+        });
+        sky
+    }
+
+    /// The panel's backs: the points, the buttons, the cards and the headings' lines. Also how wide the big number is.
+    fn rasterize_panel(&self, drawn: &DrawnPanel, font: &Font) -> (RgbaImage, f32) {
+        let scale = screen_scale();
+        let [width, height] = drawn.size;
+        let mut image = RgbaImage::new(width, height);
+        every_pixel(&mut image, |[x, y], pixel| {
+            let down = y / height as f32;
+            let grain = cloud([x, y * 0.35], 90.0 * scale, 90) * 7.0;
+            pixel.copy_from_slice(&[(31.0 - 14.0 * down + grain) as u8, (28.0 - 13.0 * down + grain) as u8, (38.0 - 16.0 * down + grain) as u8, 255]);
+            // Its left edge is a strip of metal.
+            for (from, to, color) in [(0.0, 1.0, NIGHT), (1.0, 3.0, lit(BRONZE, 1.1 - 0.6 * (down - 0.3).abs())), (3.0, 4.0, NIGHT)] {
+                blend(pixel, color, ((x / scale - from + 0.5).min(to - x / scale + 0.5)).clamp(0.0, 1.0));
+            }
+        });
+        // From the window's own pixels to the picture's.
+        let left = self.size()[0] - PANEL;
+        let place = |[x, y, width, height]: [f32; 4]| [x - left, y - TITLE_HEIGHT, width, height].map(|side| side * scale);
+        let inner = PANEL - 2.0 * PAD;
+        let button = |image: &mut RgbaImage, area: [f32; 4], hit: Hit, chosen: bool, rim: [u8; 3]| {
+            let bright = if drawn.hit == Some(hit) { 1.45 } else { 1.0 };
+            let fill = if chosen { [[92, 74, 44], [58, 46, 30]] } else { [[62, 58, 74], [38, 36, 48]] };
+            card(image, place(area), 4.0 * scale, fill.map(|color| lit(color, bright)), (if chosen { GOLD } else { rim }, scale));
+        };
+        // A heading lies between two lines that end in a diamond.
+        let heading = |image: &mut RgbaImage, text: &str, y: f32| {
+            let half = font.width(text) / 2.0 + 10.0;
+            let middle = self.panel_x() + inner / 2.0;
+            for side in [-1.0, 1.0] {
+                let [x, y, ..] = place([middle + side * half, y, 0.0, 0.0]);
+                let end = x + side * (inner / 2.0 - half) * scale;
+                shade(image, [x.min(end), y - scale, x.max(end), y + scale], |[px, py]| {
+                    (BRONZE, (scale * 0.5 - (py - y).abs() + 0.5).clamp(0.0, 1.0) * (1.0 - (px - x).abs() / (end - x).abs()))
+                });
+                diamond(image, [x, y], 3.5 * scale, BRONZE, 1.0);
+            }
+        };
+        button(&mut image, self.fit_box(), Hit::Fit, false, BRONZE);
+        let Some(state) = drawn.state else { return (image, 0.0) };
+        let number = font.render_bold(&state.free.to_string(), if state.free > 0 { GOLD } else { DIM }, 27.0 * scale);
+        let [x, y, ..] = place([self.panel_x(), TITLE_HEIGHT + 4.0, 0.0, 0.0]);
+        if state.free > 0 {
+            glow(&mut image, [x + number.width() as f32 / 2.0, y + number.height() as f32 / 2.0], number.width() as f32 * 0.9, GOLD, 0.2);
+        }
+        stamp(&mut image, &number, [x, y]);
+        button(&mut image, self.reset_box(), Hit::Reset, false, [128, 66, 58]);
+
+        let mut total = TITLE_HEIGHT + 104.0;
+        if state.can_ascend {
+            let chosen = state.ascendancy != 0;
+            let title = if chosen {
+                format!("Ascendancy: เลือกได้อีก {}", state.ascend_free)
+            } else {
+                "Ascendancy: เลือกหนึ่งสาย".to_owned()
+            };
+            heading(&mut image, &title, TITLE_HEIGHT + 84.0);
+            for index in (0..self.tree.classes().len()).filter(|_| !chosen) {
+                button(&mut image, self.class_box(index), Hit::Class(index), index == drawn.looked, BRONZE);
+            }
+            for index in 0..6 {
+                let has = chosen && state.notables & (1 << index) != 0;
+                let can = chosen && !has && state.ascend_free > 0;
+                let bright = if can && drawn.hit == Some(Hit::Notable(index)) { 1.5 } else { 1.0 };
+                let area = place(self.notable_box(index));
+                let (fill, rim, mark) = match (has, can) {
+                    (true, _) => ([[84, 66, 40], [44, 36, 30]], [196, 154, 74], GOLD),
+                    (_, true) => ([[50, 50, 62], [36, 35, 46]], [84, 112, 88], [92, 158, 98]),
+                    _ => ([[42, 40, 52], [32, 30, 40]], [62, 58, 72], [84, 80, 96]),
+                };
+                card(&mut image, area, 5.0 * scale, fill.map(|color| lit(color, bright)), (rim, scale));
+                let spot = [area[0] + 12.0 * scale, area[1] + 10.0 * scale];
+                if has {
+                    glow(&mut image, spot, 14.0 * scale, GOLD, 0.6);
+                }
+                diamond(&mut image, spot, 6.5 * scale, mark, 1.0);
+                diamond(&mut image, spot, 3.0 * scale, if has { [255, 248, 224] } else { NIGHT }, 1.0);
+            }
+            let (hit, rim) = if chosen { (Hit::ResetAscendancy, [128, 66, 58]) } else { (Hit::Choose, GOLD) };
+            button(&mut image, self.ascend_box(), hit, false, rim);
+            total = self.ascend_box()[1] + BUTTON_HEIGHT + 6.0;
+        }
+        heading(&mut image, "โบนัสจากแกนกลาง", total + 10.0);
+        (image, number.width() as f32 / scale)
+    }
+
+    pub fn draw<'a>(&'a self, layer: &mut Layer<'a>, tooltip: &mut Layer<'a>, chrome: &'a Chrome, font: &Font, cursor: [f32; 2], on_top: bool) {
         self.frame.draw_title(layer, chrome, TITLE, cursor);
         let (Some(solids), false) = (&self.solids, self.frame.minimized) else { return };
         let [width, height] = self.size();
@@ -940,7 +952,9 @@ impl Window {
         if let Some((_, picture)) = &self.picture {
             layer.sprites.push((picture, at([x, y]), [wide, high]));
         }
-        layer.sprites.push((&solids.panel, at([width - PANEL + 1.0, TITLE_HEIGHT]), [PANEL - 2.0, height - TITLE_HEIGHT - 1.0]));
+        if let Some((_, panel, _)) = &self.panel {
+            layer.sprites.push((panel, at([width - PANEL, TITLE_HEIGHT]), [PANEL - 1.0, height - TITLE_HEIGHT - 1.0]));
+        }
         // Names on the tree: the keystones, and each branch by its first nodes.
         let canvas = layer.clipped(Some({
             let [x, y] = at([x, y]);
@@ -948,17 +962,6 @@ impl Window {
         }));
         let has_skills = self.has_skills();
         let state = self.state.unwrap_or_default();
-        for node in self.tree.nodes.iter() {
-            let Some(skill) = &node.skill else { continue };
-            let Some(icon) = info.get(&skill.id).and_then(|info| icons.get(&skills::icon_path(info))?.as_ref()) else { continue };
-            let side = (self.radius(node.kind) * 1.25).round();
-            let [x, y] = self.spot(node.at);
-            let place = at([(x - side / 2.0).round(), (y - side / 2.0).round()]);
-            canvas.sprites.push((icon, place, [side; 2]));
-            if !state.has(node.id) {
-                canvas.sprites.push((&solids.shade[usize::from(!state.open(node.gate))], place, [side; 2]));
-            }
-        }
         let mut label = |text: &str, [x, y]: [f32; 2], color: [u8; 3]| {
             canvas.outlined_in(text, at([(x - font.width(text) / 2.0).round(), y.round()]), color);
         };
@@ -999,77 +1002,80 @@ impl Window {
             let [x, y] = self.spot([turn.cos() * 135.0, turn.sin() * 135.0]);
             label(name, [x, y - 7.0], BRANCHES[index % BRANCHES.len()]);
         }
-        if let Some(line) = self.tree.line {
-            for (index, name) in line.sectors.iter().enumerate() {
-                let turn = (index as f32 * 72.0 - 90.0).to_radians();
-                let [x, y] = self.spot([turn.cos() * 1030.0, turn.sin() * 1030.0]);
-                label(name, [x, y - 7.0], SECTORS[index % SECTORS.len()]);
-            }
-            // Each ring's class and level, where no sector has its skills.
+        if has_skills {
+            // Each ring's class and level, straight below the middle, where no sector has its skills.
             for (ring, radius) in self.tree.rings.iter().enumerate() {
-                let turn = -54.0f32.to_radians();
-                let [x, y] = self.spot([turn.cos() * radius, turn.sin() * radius]);
-                label(self.tree.gate(ring), [x, y - 7.0], if state.open(ring) { TEXT } else { DIM });
+                let [x, y] = self.spot([0.0, *radius]);
+                let color = if state.open(ring) { [236, 226, 204] } else { DIM };
+                // Two lines, so it stays between the sectors from afar.
+                match self.tree.gate(ring).rsplit_once(" Lv ") {
+                    Some((class, level)) => {
+                        label(class, [x, y - 14.0], color);
+                        label(&format!("Lv {level}"), [x, y - 1.0], color);
+                    }
+                    None => label(self.tree.gate(ring), [x, y - 7.0], color),
+                }
             }
         }
         let layer = layer.clipped(None);
-        self.draw_panel(layer, solids, font, if on_top { cursor } else { [-1.0; 2] });
+        self.draw_panel(layer, font);
         if on_top && let Some(hit @ (Hit::Node(_) | Hit::Choice(..))) = self.hit(cursor) {
             self.draw_tip(tooltip, solids, font, hit, cursor);
         }
     }
 
-    fn draw_panel<'a>(&'a self, layer: &mut Layer<'a>, solids: &'a Solids, font: &Font, cursor: [f32; 2]) {
+    fn draw_panel(&self, layer: &mut Layer<'_>, font: &Font) {
         let at = |local: [f32; 2]| self.frame.at(local);
-        let hit = self.hit(cursor);
         let x = self.panel_x();
         let inner = PANEL - 2.0 * PAD;
-        let button = |layer: &mut Layer<'a>, [x, y, width, height]: [f32; 4], label: &str, color: [u8; 3], lit: bool| {
-            layer.sprites.push((&solids.edge, at([x, y]), [width, height]));
-            layer.sprites.push((if lit { &solids.lit } else { &solids.row }, at([x + 1.0, y + 1.0]), [width - 2.0, height - 2.0]));
+        let button = |layer: &mut Layer<'_>, [x, y, width, _]: [f32; 4], label: &str, color: [u8; 3]| {
             layer.texts.push((label.to_owned(), at([(x + (width - font.width(label)) / 2.0).round(), y + 4.0]), color));
         };
-        button(layer, self.fit_box(), "ดูทั้งผัง", TEXT, hit == Some(Hit::Fit));
+        // A heading's lines are in the picture.
+        let heading = |layer: &mut Layer<'_>, text: &str, y: f32, color: [u8; 3]| {
+            layer.texts.push((text.to_owned(), at([(x + (inner - font.width(text)) / 2.0).round(), y]), color));
+        };
+        button(layer, self.fit_box(), "ดูทั้งผัง", TEXT);
         let top = TITLE_HEIGHT + 8.0;
         let Some(state) = self.state else {
             layer.texts.push(("กำลังรอข้อมูลจากเซิร์ฟเวอร์...".to_owned(), at([x, top]), DIM));
             return;
         };
         let points = match self.tree.line {
-            Some(line) => format!("แต้มเหลือ {}  (ผัง {})", state.free, line.title),
-            None => format!("แต้มเหลือ {}", state.free),
+            Some(line) => format!("แต้มเหลือ · ผัง {}", line.title),
+            None => "แต้มเหลือ".to_owned(),
         };
-        layer.texts.push((points, at([x, top]), if state.free > 0 { GOLD } else { TEXT }));
+        let aside = self.panel.as_ref().map_or(0.0, |panel| panel.2) + 10.0;
+        layer.texts.push((window::fit(font, &points, inner - aside), at([x + aside, top]), if state.free > 0 { GOLD } else { TEXT }));
         let used = match state.line {
             0 => "Novice ยังไม่ได้แต้ม เริ่มที่คลาส 1".to_owned(),
             1 => format!("ใช้ไป {}  (ได้ 1 แต้มทุก 5 เลเวล)", self.tree.used(&state)),
             _ => format!("ใช้ไป {}  (ได้ 1 แต้มทุกเลเวล)", self.tree.used(&state)),
         };
-        layer.texts.push((used, at([x, top + LINE + 2.0]), DIM));
+        layer.texts.push((window::fit(font, &used, inner - aside), at([x + aside, top + LINE + 1.0]), DIM));
         let reset = if self.sure == Some(Hit::Reset) {
             "กดอีกครั้งเพื่อล้าง".to_owned()
         } else {
             format!("ล้างผัง {}z", grouped(state.reset_price))
         };
         let color = if state.levels == [0; 256] { DIM } else { RED };
-        button(layer, self.reset_box(), &reset, color, hit == Some(Hit::Reset));
+        button(layer, self.reset_box(), &reset, color);
 
-        layer.sprites.push((&solids.edge, at([x, TITLE_HEIGHT + 75.0]), [inner, 1.0]));
         let mut total = TITLE_HEIGHT + 104.0;
         if state.can_ascend {
             let chosen = state.ascendancy.checked_sub(1);
             let looked = chosen.unwrap_or(self.looked).min(self.tree.classes().len() - 1);
             let class = &self.tree.classes()[looked];
-            let heading = if chosen.is_some() {
+            let title = if chosen.is_some() {
                 format!("Ascendancy: เลือกได้อีก {}", state.ascend_free)
             } else {
                 "Ascendancy: เลือกหนึ่งสาย".to_owned()
             };
-            layer.texts.push((heading, at([x, TITLE_HEIGHT + 80.0]), if state.ascend_free > 0 { GOLD } else { TEXT }));
+            heading(layer, &title, TITLE_HEIGHT + 77.0, if state.ascend_free > 0 { GOLD } else { TEXT });
             if chosen.is_none() {
                 for (index, class) in self.tree.classes().iter().enumerate() {
                     let color = if index == looked { GOLD } else { TEXT };
-                    button(layer, self.class_box(index), &class.name, color, index == looked || hit == Some(Hit::Class(index)));
+                    button(layer, self.class_box(index), &class.name, color);
                 }
             } else {
                 layer.texts.push((format!("{} ({})", class.name, class.th), at([x, TITLE_HEIGHT + 98.0]), TEXT));
@@ -1078,17 +1084,12 @@ impl Window {
                 }
             }
             for (index, [name, what]) in class.notables.iter().enumerate() {
-                let [x, y, width, height] = self.notable_box(index);
+                let [x, y, width, _] = self.notable_box(index);
                 let has = chosen.is_some() && state.notables & (1 << index) != 0;
                 let can = chosen.is_some() && !has && state.ascend_free > 0;
-                let lit = has || can && hit == Some(Hit::Notable(index));
-                layer.sprites.push((if lit { &solids.lit } else { &solids.row }, at([x, y]), [width, height]));
-                if has {
-                    layer.sprites.push((&solids.edge, at([x, y]), [3.0, height]));
-                }
                 layer.texts.push((
                     name.clone(),
-                    at([x + 8.0, y + 2.0]),
+                    at([x + 22.0, y + 2.0]),
                     if has {
                         GOLD
                     } else if can {
@@ -1107,8 +1108,8 @@ impl Window {
                 _ => (format!("เปลี่ยนสาย {}z", grouped(state.ascend_price)), RED),
             };
             let boxed = self.ascend_box();
-            button(layer, boxed, &label, color, matches!(hit, Some(Hit::Choose | Hit::ResetAscendancy)));
-            total = boxed[1] + BUTTON_HEIGHT + 8.0;
+            button(layer, boxed, &label, color);
+            total = boxed[1] + BUTTON_HEIGHT + 6.0;
         } else {
             let why = if self.has_skills() {
                 "Ascendancy เลือกได้เมื่อเป็นคลาส 2"
@@ -1119,8 +1120,7 @@ impl Window {
         }
 
         // What the taken nodes add up to, as many lines as there's room for.
-        layer.sprites.push((&solids.edge, at([x, total]), [inner, 1.0]));
-        layer.texts.push(("โบนัสจากแกนกลาง".to_owned(), at([x, total + 5.0]), TEXT));
+        heading(layer, "โบนัสจากแกนกลาง", total + 3.0, TEXT);
         let mut sum = BTreeMap::new();
         for (key, value) in self.tree.nodes.iter().filter(|node| state.has(node.id)).flat_map(|node| &node.stats) {
             *sum.entry(key.clone()).or_insert(0) += value;
@@ -1203,10 +1203,16 @@ impl Window {
             };
             add(&text, color);
         }
-        let size = [lines.iter().map(|(text, _)| font.width(text)).fold(0.0, f32::max).ceil() + 16.0, lines.len() as f32 * (LINE + 1.0) + 12.0];
+        let strip = solids.strips.iter().find(|(color, _)| *color == node.color).map_or(&solids.edge, |(_, strip)| strip);
+        let size = [
+            lines.iter().map(|(text, _)| font.width(text)).fold(font.bold_width(&lines[0].0), f32::max).ceil() + 16.0,
+            lines.len() as f32 * (LINE + 1.0) + 12.0,
+        ];
         let corner = window::tooltip_corner([cursor[0] + 16.0, cursor[1] + 12.0], size, screen());
         layer.sprites.push((&solids.edge, corner, size));
         layer.sprites.push((&solids.tip, crate::offset(corner, [1.0, 1.0]), [size[0] - 2.0, size[1] - 2.0]));
+        layer.sprites.push((strip, crate::offset(corner, [1.0, 1.0]), [size[0] - 2.0, 2.0]));
+        layer.bold.push(layer.texts.len());
         for (row, (text, color)) in lines.into_iter().enumerate() {
             layer.texts.push((text, crate::offset(corner, [8.0, 6.0 + row as f32 * (LINE + 1.0)]), color));
         }
@@ -1260,6 +1266,243 @@ impl Window {
     }
 }
 
+/// What the threads that draw the tree need of the window, whose textures stay on their own.
+struct Brush<'a> {
+    tree: &'a Tree,
+    icons: &'a HashMap<u16, RgbaImage>,
+    /// Close enough for a skill's choices.
+    close: bool,
+    /// Pixels per unit of a node's size.
+    grow: f32,
+}
+
+impl Brush<'_> {
+    /// The part of the tree that's on `image`, which starts `top` rows down in the whole picture.
+    fn rasterize_strip(&self, image: &mut RgbaImage, top: u32, drawn: &Drawn, font: &Font) {
+        let middle = [drawn.size[0] as f32 / 2.0, drawn.size[1] as f32 / 2.0 - top as f32];
+        let at = |[x, y]: [f32; 2]| [middle[0] + (x - drawn.center[0]) * drawn.scale, middle[1] + (y - drawn.center[1]) * drawn.scale];
+        let grow = self.grow;
+        let state = drawn.state.unwrap_or_default();
+        let start = at([0.0; 2]);
+        self.rasterize_dial(image, drawn, start, &state);
+        if let Some(line) = self.tree.line {
+            let size = (40.0 * drawn.scale).clamp(12.0 * screen_scale(), 34.0 * screen_scale());
+            for (index, name) in line.sectors.iter().enumerate() {
+                let turn = (index as f32 * 72.0 - 90.0).to_radians();
+                let text = font.render_bold(name, lit(SECTORS[index % SECTORS.len()], 1.1), size);
+                bend_text(image, start, (BAND[0] + BAND[1]) / 2.0 * drawn.scale, turn, &text);
+            }
+        }
+
+        let planned = |id: usize| drawn.plan.nodes.contains(&id);
+        for node in self.tree.nodes.iter() {
+            for &near in &node.near {
+                // Every link is listed at both ends, except the start's.
+                if near > node.id {
+                    continue;
+                }
+                let far = node.at[0].hypot(node.at[1]);
+                let other = match self.tree.node(near) {
+                    Some(other) => other.at,
+                    // The inner skills start from the core's edge.
+                    None if node.skill.is_some() => node.at.map(|side| side / far * CORE_EDGE),
+                    None => [0.0; 2],
+                };
+                let (has, had) = (state.has(node.id), state.has(near));
+                let on_path = (planned(node.id) || has) && (planned(near) || had) && (planned(node.id) || planned(near));
+                let bend = ((other[0].hypot(other[1]) - far).abs() < 2.0).then_some(start);
+                let strokes: &[Stroke] = match (has && had, on_path) {
+                    (true, _) => &[(18.0, GOLD, 0.32, true), (5.4, NIGHT, 0.8, false), (3.4, [214, 158, 62], 1.0, false), (1.3, [255, 240, 190], 0.9, false)],
+                    (_, true) => &[(16.0, [150, 190, 255], 0.35, true), (4.6, NIGHT, 0.7, false), (2.6, PALE, 1.0, false)],
+                    // The way on from what's taken shows a little.
+                    _ if (has || had) && state.open(node.gate) => &[(4.8, NIGHT, 0.7, false), (2.6, [160, 138, 98], 1.0, false)],
+                    _ => &[(4.6, NIGHT, 0.65, false), (2.4, [92, 90, 110], 1.0, false)],
+                };
+                let strokes: Vec<Stroke> = strokes.iter().map(|&(wide, color, alpha, soft)| (wide * grow, color, alpha, soft)).collect();
+                link(image, at(node.at), at(other), bend, &strokes);
+            }
+        }
+
+        // The start: a sun.
+        glow(image, start, 85.0 * grow, GOLD, 0.45);
+        for ray in 0..8 {
+            let (sin, cos) = (ray as f32 * 45.0f32).to_radians().sin_cos();
+            let long = if ray % 2 == 0 { 40.0 } else { 34.0 } * grow;
+            link(image, start, [start[0] + cos * long, start[1] + sin * long], None, &[(3.4 * grow, BRONZE, 1.0, false)]);
+        }
+        disc(image, start, 27.0 * grow, None, [28, 24, 22], 1.0);
+        bevel(image, start, 28.0 * grow, 4.5 * grow, GOLD);
+        gem(image, start, 16.0 * grow, [255, 206, 100]);
+        glow(image, start, 15.0 * grow, [255, 250, 225], 0.8);
+
+        for node in self.tree.nodes.iter() {
+            let (spot, color, radius) = (at(node.at), node.color, node.kind.radius() * grow);
+            // Nothing of it, its light included, reaches the picture.
+            if [0, 1].iter().any(|&axis| spot[axis] < -radius * 4.0 || spot[axis] > [image.width(), image.height()][axis] as f32 + radius * 4.0) {
+                continue;
+            }
+            let has = state.has(node.id);
+            let open = state.open(node.gate) && node.near.iter().any(|&near| state.has(near));
+            let metal = match (has, planned(node.id), open) {
+                (true, ..) => GOLD,
+                (_, true, _) => PALE,
+                (_, _, true) => mix(color, BRONZE, 0.35),
+                _ => IRON,
+            };
+            if has {
+                glow(image, spot, radius * 2.3, color, 0.6);
+            } else if planned(node.id) {
+                glow(image, spot, radius * 2.0, [150, 190, 255], 0.5);
+            }
+            if drawn.hover == Some(node.id) {
+                glow(image, spot, radius * 2.4, PALE, 0.45);
+            }
+            let shadow = [spot[0] + 1.0 * grow, spot[1] + 2.5 * grow];
+            glow(image, shadow, radius * 1.6, [0, 0, 0], 0.9);
+            // What's under a node that isn't taken is dim, in its branch's colour.
+            let fill = if has { color } else { lit(color, if open { 0.42 } else { 0.22 }) };
+            if let Some(skill) = &node.skill {
+                self.rasterize_skill(image, drawn, node, skill, spot, radius, metal, open);
+                continue;
+            }
+            match node.kind {
+                Kind::Trade => {
+                    let sides = [[84, 190, 104], [214, 74, 66]].map(|side| if has { side } else { lit(side, if open { 0.55 } else { 0.3 }) });
+                    halves(image, spot, radius, sides);
+                    bevel(image, spot, radius, 3.4 * grow, metal);
+                }
+                Kind::Keystone => {
+                    let wide = radius * 1.3;
+                    diamond(image, spot, wide + 1.5 * grow, NIGHT, 0.9);
+                    diamond(image, spot, wide, metal, 1.0);
+                    diamond(image, spot, wide - 4.0 * grow, NIGHT, 1.0);
+                    diamond(image, spot, wide - 5.5 * grow, fill, 1.0);
+                    gem(image, spot, radius * 0.42, if has { [255, 244, 214] } else { metal });
+                }
+                Kind::Notable => {
+                    // Four points stand out behind its rim.
+                    diamond(image, spot, radius * 1.42, NIGHT, 0.9);
+                    diamond(image, spot, radius * 1.42 - 1.5 * grow, metal, 1.0);
+                    gem(image, spot, radius, fill);
+                    bevel(image, spot, radius, 3.2 * grow, metal);
+                    gem(image, spot, radius * 0.42, if has { [255, 244, 214] } else { lit(metal, 0.8) });
+                }
+                _ => {
+                    gem(image, spot, radius, fill);
+                    bevel(image, spot, radius, 2.6 * grow, metal);
+                }
+            }
+        }
+    }
+
+    /// The dial the tree lies on: the sectors' light, the rings, and the band with the sectors' names.
+    fn rasterize_dial(&self, image: &mut RgbaImage, drawn: &Drawn, start: [f32; 2], state: &State) {
+        let skills = state.has_skills();
+        let scale = drawn.scale;
+        let line = screen_scale();
+        let toward = |count: usize| -> Vec<[f32; 2]> {
+            (0..count).map(|at| (at as f32 * 360.0 / count as f32 - 90.0).to_radians()).map(|turn| [turn.cos(), turn.sin()]).collect()
+        };
+        let (branches, sectors) = (toward(BRANCHES.len()), toward(SECTORS.len()));
+        // The nearest of the directions, and the cosine of how far off it is.
+        let nearest = |toward: &[[f32; 2]], [x, y]: [f32; 2], far: f32| {
+            let near = toward.iter().map(|way| way[0] * x + way[1] * y).enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+            (near.0, near.1 / far.max(0.001))
+        };
+        let (half_sin, half_cos) = SECTOR_HALF.to_radians().sin_cos();
+        let last = if skills { BAND[1] } else { CORE_EDGE };
+        let mut circles = vec![(CORE_EDGE, BRONZE, 0.8), (CORE_EDGE - 9.0, BRONZE, 0.35)];
+        circles.extend([120.0, 275.0].map(|radius| (radius, [92, 88, 112], 0.35)));
+        if skills {
+            circles.extend(self.tree.rings.iter().enumerate().map(|(ring, &radius)| (radius, [104, 98, 122], if state.open(ring) { 0.6 } else { 0.22 })));
+        }
+        let width = image.width() as usize;
+        each_pixel(image, width, 0, |[x, y], pixel| {
+            let spot = [(x - start[0]) / scale, (y - start[1]) / scale];
+            let far = spot[0].hypot(spot[1]);
+            if far > last + 4.0 / scale {
+                return;
+            }
+            if far < CORE_EDGE {
+                let (index, cos) = nearest(&branches, spot, far);
+                blend(pixel, NIGHT, 0.3);
+                blend(pixel, BRANCHES[index], 0.2 * step(0.86, 1.0, cos) * step(20.0, 260.0, far) * (1.0 - step(300.0, CORE_EDGE, far)));
+            } else if skills {
+                let (index, cos) = nearest(&sectors, spot, far);
+                let color = SECTORS[index];
+                // How far inside the sector's edge, in pixels.
+                let inside = (half_sin * cos - half_cos * (1.0 - cos * cos).max(0.0).sqrt()) * far * scale;
+                let within = (inside + 0.5).clamp(0.0, 1.0);
+                if far < BAND[0] {
+                    blend(pixel, NIGHT, 0.35);
+                    blend(pixel, color, within * (0.05 + 0.12 * step(CORE_EDGE, BAND[0], far) * step(half_cos, 1.0, cos)));
+                    blend(pixel, color, (1.2 * line - inside.abs()).clamp(0.0, 1.0) * 0.4);
+                } else {
+                    // The band: a plate over each sector, joined by a thin line.
+                    let edge = (far - BAND[0]).min(BAND[1] - far) * scale;
+                    blend(pixel, [17, 16, 24], within * 0.85 * (edge + 0.5).clamp(0.0, 1.0));
+                    blend(pixel, color, within * 0.10 * (edge + 0.5).clamp(0.0, 1.0));
+                    let rim = (1.5 * line - edge.min(inside).abs()).clamp(0.0, 1.0) * within;
+                    blend(pixel, mix(BRONZE, color, 0.35), rim * 0.9);
+                    let middle = ((BAND[0] + BAND[1]) / 2.0 - far).abs() * scale;
+                    blend(pixel, BRONZE, (1.2 * line - middle).clamp(0.0, 1.0) * (1.0 - within) * 0.6);
+                }
+            }
+            for &(radius, color, alpha) in &circles {
+                let part = (1.1 * line - (far - radius).abs() * scale).clamp(0.0, 1.0);
+                if part > 0.0 {
+                    blend(pixel, color, part * alpha);
+                }
+            }
+        });
+        // A stud between each two plates.
+        for index in (0..SECTORS.len()).filter(|_| skills) {
+            let turn = (index as f32 * 72.0 - 54.0).to_radians();
+            let radius = (BAND[0] + BAND[1]) / 2.0 * scale;
+            let spot = [start[0] + turn.cos() * radius, start[1] + turn.sin() * radius];
+            diamond(image, spot, 22.0 * scale.max(0.3), NIGHT, 1.0);
+            diamond(image, spot, 18.0 * scale.max(0.3), BRONZE, 1.0);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn rasterize_skill(&self, image: &mut RgbaImage, drawn: &Drawn, node: &Node, skill: &Skill, spot: [f32; 2], radius: f32, metal: [u8; 3], open: bool) {
+        let level = drawn.state.map_or(0, |state| state.levels[node.id]);
+        let grow = radius / Kind::Skill.radius();
+        let planned = drawn.plan.nodes.contains(&node.id);
+        if self.close {
+            for side in [1, 2] {
+                let away = if side == 1 { -CHOICE[0] } else { CHOICE[0] } * drawn.scale;
+                let (at, radius) = ([spot[0] + away, spot[1]], CHOICE[1] * drawn.scale);
+                let taken = usize::from(level) == 6 + side;
+                if taken {
+                    glow(image, at, radius * 2.2, GOLD, 0.7);
+                }
+                gem(image, at, radius, if taken { [206, 146, 48] } else { [44, 42, 54] });
+                let rim = match (taken, planned && drawn.plan.side == side, level > 6) {
+                    (true, ..) => [255, 232, 170],
+                    (_, true, _) => PALE,
+                    (_, _, true) => [58, 56, 66],
+                    _ => mix(metal, IRON, 0.5),
+                };
+                bevel(image, at, radius, 2.4 * grow, rim);
+            }
+        }
+        disc(image, spot, radius, None, lit(node.color, 0.16), 1.0);
+        if let Some(icon) = self.icons.get(&skill.id) {
+            let look = match (level > 0, open) {
+                (true, _) => [1.1, 1.0],
+                (_, true) => [0.9, 0.85],
+                _ => [0.6, 0.3],
+            };
+            face(image, icon, spot, radius - 2.0 * grow, look);
+        }
+        // The ranks go round it, and the metal round those.
+        ranks(image, spot, radius + 0.5 * grow, 4.0 * grow, (level.min(skill.ranks), skill.ranks));
+        bevel(image, spot, radius + 3.4 * grow, 2.8 * grow, if level > 6 { [255, 224, 140] } else { metal });
+    }
+}
+
 /// 260000 as "260,000".
 fn grouped(number: u32) -> String {
     let digits = number.to_string();
@@ -1273,81 +1516,287 @@ fn grouped(number: u32) -> String {
     text
 }
 
-/// Blends `color` into the pixels of the box [x0, y0, x1, y1] by how much `cover` says each one has of it.
-fn paint(image: &mut RgbaImage, [x0, y0, x1, y1]: [f32; 4], color: [u8; 3], cover: impl Fn([f32; 2]) -> f32) {
+/// Blends into the pixels of the box [x0, y0, x1, y1] the colour `look` gives each, by how much it says.
+fn shade(image: &mut RgbaImage, [x0, y0, x1, y1]: [f32; 4], look: impl Fn([f32; 2]) -> ([u8; 3], f32)) {
     let (width, height) = image.dimensions();
     let span = |from: f32, to: f32, side: u32| (from.floor().clamp(0.0, side as f32) as u32)..(to.ceil().clamp(0.0, side as f32) as u32);
     for y in span(y0, y1, height) {
         for x in span(x0, x1, width) {
-            let part = cover([x as f32 + 0.5, y as f32 + 0.5]).clamp(0.0, 1.0);
+            let (color, part) = look([x as f32 + 0.5, y as f32 + 0.5]);
             if part > 0.0 {
-                let pixel = image.get_pixel_mut(x, y);
-                for (channel, wanted) in pixel.0.iter_mut().zip(color) {
-                    *channel = (f32::from(*channel) + (f32::from(wanted) - f32::from(*channel)) * part).round() as u8;
-                }
+                blend(&mut image.get_pixel_mut(x, y).0, color, part.min(1.0));
             }
         }
     }
 }
 
-/// A smooth-edged disc, or its rim `ring` wide.
-fn disc(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, ring: Option<f32>, color: [u8; 3], alpha: f32) {
-    let reach = radius + 1.0;
-    paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
-        let far = (x - cx).hypot(y - cy);
-        let outer = (radius - far + 0.5).clamp(0.0, 1.0);
-        let inner = ring.map_or(1.0, |ring| (far - (radius - ring) + 0.5).clamp(0.0, 1.0));
-        outer * inner * alpha
-    });
-}
-
-/// Thin circles round one middle: each one's radius and how strong it is.
-fn rings(image: &mut RgbaImage, [cx, cy]: [f32; 2], circles: &[(f32, f32)], color: [u8; 3]) {
-    let reach = circles.iter().map(|&(radius, _)| radius).fold(0.0, f32::max) + 1.0;
-    paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
-        let far = (x - cx).hypot(y - cy);
-        circles.iter().map(|&(radius, alpha)| (1.1 - (far - radius).abs()).clamp(0.0, 1.0) * alpha).sum()
-    });
-}
-
-/// The first `part` (0 to 1) of a rim `wide` wide, clockwise from the top.
-fn arc(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, wide: f32, part: f32, color: [u8; 3]) {
-    let reach = radius + 1.0;
-    paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
-        let far = (x - cx).hypot(y - cy);
-        let turn = (x - cx).atan2(cy - y).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
-        if turn > part { 0.0 } else { (radius - far + 0.5).clamp(0.0, 1.0) * (far - (radius - wide) + 0.5).clamp(0.0, 1.0) }
-    });
-}
-
-/// A square, its left and right halves in their own colours.
-fn square(image: &mut RgbaImage, [cx, cy]: [f32; 2], half: f32, colors: [[u8; 3]; 2]) {
-    for (color, [from, to]) in colors.into_iter().zip([[cx - half, cx], [cx, cx + half]]) {
-        paint(image, [from, cy - half, to, cy + half], color, |[x, y]| (half - (y - cy).abs() + 0.5).min(x - from + 0.5).min(to - x + 0.5));
+fn blend(pixel: &mut [u8], color: [u8; 3], part: f32) {
+    for (channel, wanted) in pixel.iter_mut().zip(color) {
+        *channel = (f32::from(*channel) + (f32::from(wanted) - f32::from(*channel)) * part).round() as u8;
     }
 }
 
-fn diamond(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, color: [u8; 3]) {
-    let reach = radius + 1.0;
-    paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
-        (radius - (x - cx).abs() - (y - cy).abs()) * std::f32::consts::FRAC_1_SQRT_2 + 0.5
+/// `shade` in one colour.
+fn paint(image: &mut RgbaImage, area: [f32; 4], color: [u8; 3], cover: impl Fn([f32; 2]) -> f32) {
+    shade(image, area, |spot| (color, cover(spot)));
+}
+
+fn around([cx, cy]: [f32; 2], reach: f32) -> [f32; 4] {
+    [cx - reach, cy - reach, cx + reach, cy + reach]
+}
+
+/// A colour so many times as bright.
+fn lit(color: [u8; 3], by: f32) -> [u8; 3] {
+    color.map(|part| (f32::from(part) * by).clamp(0.0, 255.0) as u8)
+}
+
+fn mix(from: [u8; 3], to: [u8; 3], part: f32) -> [u8; 3] {
+    [0, 1, 2].map(|at| (f32::from(from[at]) + (f32::from(to[at]) - f32::from(from[at])) * part.clamp(0.0, 1.0)) as u8)
+}
+
+/// 0 up to `from`, 1 from `to` on, smooth between.
+fn step(from: f32, to: f32, value: f32) -> f32 {
+    let part = ((value - from) / (to - from)).clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
+}
+
+/// How much of a pixel `far` from the middle a disc covers, or its rim `ring` wide.
+fn cover(far: f32, radius: f32, ring: Option<f32>) -> f32 {
+    let inner = ring.map_or(1.0, |ring| (far - (radius - ring) + 0.5).clamp(0.0, 1.0));
+    (radius - far + 0.5).clamp(0.0, 1.0) * inner
+}
+
+/// A smooth-edged disc, or its rim `ring` wide.
+fn disc(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, ring: Option<f32>, color: [u8; 3], alpha: f32) {
+    paint(image, around([cx, cy], radius + 1.0), color, |[x, y]| cover((x - cx).hypot(y - cy), radius, ring) * alpha);
+}
+
+/// A rim of metal, the light falling on it from the top left, with a dark line on both its sides.
+fn bevel(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, wide: f32, color: [u8; 3]) {
+    disc(image, [cx, cy], radius + 1.0, Some(wide + 2.0), NIGHT, 0.85);
+    shade(image, around([cx, cy], radius + 1.0), |[x, y]| {
+        let far = (x - cx).hypot(y - cy).max(0.1);
+        let light = ((cy - y) * 0.9 + (cx - x) * 0.45) / far;
+        // The rim's inside falls the other way, so it looks round.
+        let turn = if far < radius - wide * 0.55 { -0.35 } else { 0.5 };
+        (lit(color, 0.95 + light * turn), cover(far, radius, Some(wide)))
+    });
+}
+
+/// A round gem: bright at the top left, dark at the rim.
+fn gem(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, color: [u8; 3]) {
+    shade(image, around([cx, cy], radius + 1.0), |[x, y]| {
+        let far = (x - cx).hypot(y - cy);
+        let shine = 1.0 - (x - cx + radius * 0.35).hypot(y - cy + radius * 0.4) / (radius * 1.5);
+        (lit(color, 0.55 + 0.85 * shine.max(0.0)), cover(far, radius, None))
+    });
+}
+
+/// An icon cut round, dimmed to `bright` with `vivid` of its colour left.
+fn face(image: &mut RgbaImage, icon: &RgbaImage, [cx, cy]: [f32; 2], radius: f32, [bright, vivid]: [f32; 2]) {
+    shade(image, around([cx, cy], radius + 1.0), |[x, y]| {
+        let far = (x - cx).hypot(y - cy);
+        // The icon's own corners stay outside the circle.
+        let [r, g, b, a] = sample(icon, [(x - cx) / radius, (y - cy) / radius].map(|side| side * 0.47 + 0.5));
+        let grey = r * 0.3 + g * 0.59 + b * 0.11;
+        let rim = 1.0 - 0.55 * step(0.6, 1.0, far / radius);
+        ([r, g, b].map(|part| ((grey + (part - grey) * vivid) * bright * rim).clamp(0.0, 255.0) as u8), cover(far, radius, None) * a / 255.0)
+    });
+}
+
+/// The picture's colour at a place from 0 to 1 across and down, smoothed between its pixels.
+fn sample(image: &RgbaImage, [u, v]: [f32; 2]) -> [f32; 4] {
+    let (x, y) = (u * image.width() as f32 - 0.5, v * image.height() as f32 - 0.5);
+    let mut sum = [0.0; 4];
+    for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        let (px, py) = (x.floor() + dx, y.floor() + dy);
+        let share = (1.0 - (x - px).abs()) * (1.0 - (y - py).abs());
+        if px >= 0.0 && py >= 0.0 && px < image.width() as f32 && py < image.height() as f32 {
+            let pixel = image.get_pixel(px as u32, py as u32).0;
+            let alpha = f32::from(pixel[3]) / 255.0;
+            for at in 0..3 {
+                sum[at] += f32::from(pixel[at]) * alpha * share;
+            }
+            sum[3] += f32::from(pixel[3]) * share;
+        }
+    }
+    let alpha = (sum[3] / 255.0).max(0.001);
+    [sum[0] / alpha, sum[1] / alpha, sum[2] / alpha, sum[3]]
+}
+
+/// The ranks round a node, a piece of the rim each: the taken ones in gold.
+fn ranks(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, wide: f32, (taken, all): (u8, u8)) {
+    shade(image, around([cx, cy], radius + 1.0), |[x, y]| {
+        let far = (x - cx).hypot(y - cy);
+        let covered = cover(far, radius, Some(wide));
+        if covered <= 0.0 {
+            return (GOLD, 0.0);
+        }
+        let turn = (x - cx).atan2(cy - y).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * f32::from(all);
+        // A pixel and a half between two pieces.
+        let gap = if all > 1 { (turn.fract().min(1.0 - turn.fract()) / f32::from(all) * std::f32::consts::TAU * far - 0.5).clamp(0.0, 1.0) } else { 1.0 };
+        let light = 1.0 + 0.25 * (cy - y) / far.max(0.1);
+        if turn < f32::from(taken) { (lit(GOLD, light), covered * gap) } else { ([38, 36, 46], covered * gap * 0.9) }
+    });
+}
+
+/// A disc in two halves: what a trade gives, and what it takes.
+fn halves(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, colors: [[u8; 3]; 2]) {
+    shade(image, around([cx, cy], radius + 1.0), |[x, y]| {
+        let side = (x - cx) + (y - cy) * 0.35;
+        let shine = 1.15 - 0.45 * ((y - cy) / radius + 1.0) / 2.0;
+        (lit(mix(colors[0], colors[1], side + 0.5), shine), cover((x - cx).hypot(y - cy), radius, None))
+    });
+}
+
+/// A diamond, its upper left faces lighter.
+fn diamond(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, color: [u8; 3], alpha: f32) {
+    shade(image, around([cx, cy], radius + 1.0), |[x, y]| {
+        let light = 1.0 + if y < cy { 0.22 } else { -0.22 } + if x < cx { 0.1 } else { -0.1 };
+        (lit(color, light), ((radius - (x - cx).abs() - (y - cy).abs()) * std::f32::consts::FRAC_1_SQRT_2 + 0.5).clamp(0.0, 1.0) * alpha)
     });
 }
 
 fn glow(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, color: [u8; 3], alpha: f32) {
-    paint(image, [cx - radius, cy - radius, cx + radius, cy + radius], color, |[x, y]| {
-        let far = (x - cx).hypot(y - cy) / radius;
-        (1.0 - far).max(0.0).powi(2) * alpha
+    paint(image, around([cx, cy], radius), color, |[x, y]| (1.0 - (x - cx).hypot(y - cy) / radius).max(0.0).powi(2) * alpha);
+}
+
+/// One pass of a link: its width, its colour, how strong, and whether it fades out to its sides.
+type Stroke = (f32, [u8; 3], f32, bool);
+
+/// A link between two spots: straight, or bent round a middle that both are as far from.
+fn link(image: &mut RgbaImage, a: [f32; 2], b: [f32; 2], middle: Option<[f32; 2]>, strokes: &[Stroke]) {
+    let long = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).max(1.0);
+    let ends = |[x, y]: [f32; 2]| (x - a[0]).hypot(y - a[1]).min((x - b[0]).hypot(y - b[1]));
+    let cross = |from: [f32; 2], to: [f32; 2]| from[0] * to[1] - from[1] * to[0];
+    let bend = middle.map(|[cx, cy]| {
+        let (from, to) = ([a[0] - cx, a[1] - cy], [b[0] - cx, b[1] - cy]);
+        let (from, to) = if cross(from, to) < 0.0 { (to, from) } else { (from, to) };
+        ([cx, cy], from, to, from[0].hypot(from[1]))
+    });
+    let away = |[x, y]: [f32; 2]| match bend {
+        Some(([cx, cy], from, to, radius)) => {
+            let spot = [x - cx, y - cy];
+            if cross(from, spot) >= 0.0 && cross(spot, to) >= 0.0 { (spot[0].hypot(spot[1]) - radius).abs() } else { ends([x, y]) }
+        }
+        None => {
+            let along = (((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / long).clamp(0.0, 1.0);
+            (x - a[0] - along * (b[0] - a[0])).hypot(y - a[1] - along * (b[1] - a[1]))
+        }
+    };
+    // How far the bend goes out beyond the straight line.
+    let out = bend.map_or(0.0, |(.., radius)| radius - (radius * radius - long / 4.0).max(0.0).sqrt());
+    for &(wide, color, alpha, soft) in strokes {
+        let reach = wide / 2.0 + 1.0 + out;
+        paint(image, [a[0].min(b[0]) - reach, a[1].min(b[1]) - reach, a[0].max(b[0]) + reach, a[1].max(b[1]) + reach], color, |spot| {
+            let far = away(spot);
+            alpha * if soft { (1.0 - far / (wide / 2.0)).max(0.0).powi(2) } else { (wide / 2.0 - far + 0.5).clamp(0.0, 1.0) }
+        });
+    }
+}
+
+/// A box with round corners, from one colour at its top to another at its bottom, with a rim.
+fn card(image: &mut RgbaImage, [x, y, width, height]: [f32; 4], round: f32, [top, bottom]: [[u8; 3]; 2], (rim, wide): ([u8; 3], f32)) {
+    shade(image, [x, y, x + width, y + height], |[px, py]| {
+        let far = |at: f32, from: f32, side: f32| ((at - from - side / 2.0).abs() - side / 2.0 + round).max(0.0);
+        let edge = [(px - x).min(x + width - px), (py - y).min(y + height - py)];
+        let inside = round - far(px, x, width).hypot(far(py, y, height));
+        let depth = if inside < round { inside } else { edge[0].min(edge[1]) };
+        let fill = mix(top, bottom, (py - y) / height);
+        (mix(rim, fill, depth - wide + 0.5), (depth + 0.5).clamp(0.0, 1.0))
     });
 }
 
-fn line(image: &mut RgbaImage, [ax, ay]: [f32; 2], [bx, by]: [f32; 2], wide: f32, color: [u8; 3]) {
-    let reach = wide / 2.0 + 1.0;
-    let long = ((bx - ax).powi(2) + (by - ay).powi(2)).max(1.0);
-    paint(image, [ax.min(bx) - reach, ay.min(by) - reach, ax.max(bx) + reach, ay.max(by) + reach], color, |[x, y]| {
-        let along = (((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / long).clamp(0.0, 1.0);
-        wide / 2.0 - (x - ax - along * (bx - ax)).hypot(y - ay - along * (by - ay)) + 0.5
+/// Puts a picture on another, its top left corner at `at`.
+fn stamp(image: &mut RgbaImage, picture: &RgbaImage, [left, top]: [f32; 2]) {
+    let (left, top) = (left.round(), top.round());
+    shade(image, [left, top, left + picture.width() as f32, top + picture.height() as f32], |[x, y]| {
+        let [r, g, b, a] = picture.get_pixel((x - left) as u32, (y - top) as u32).0;
+        ([r, g, b], f32::from(a) / 255.0)
     });
+}
+
+/// Bends a line of text round a middle, at `angle` (radians, clockwise from the right). It reads from outside above
+/// the middle, and from inside below it, so it's never upside down.
+fn bend_text(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, angle: f32, text: &RgbaImage) {
+    let [wide, high] = [text.width() as f32, text.height() as f32];
+    let up = if angle.sin() > 0.1 { -1.0 } else { 1.0 };
+    shade(image, around([cx + angle.cos() * radius, cy + angle.sin() * radius], wide / 2.0 + high), |[x, y]| {
+        let far = (x - cx).hypot(y - cy) - radius;
+        if far.abs() > high / 2.0 {
+            return (TEXT, 0.0);
+        }
+        let turn = ((y - cy).atan2(x - cx) - angle + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let [r, g, b, a] = sample(text, [0.5 + up * turn * radius / wide, 0.5 - up * far / high]);
+        ([r, g, b].map(|part| part as u8), a / 255.0)
+    });
+}
+
+/// Runs `look` on every pixel, a share of the rows on each of a few threads.
+fn every_pixel(image: &mut RgbaImage, look: impl Fn([f32; 2], &mut [u8]) + Sync) {
+    let width = image.width() as usize;
+    let rows = (image.height() as usize).div_ceil(4).max(1);
+    let look = &look;
+    std::thread::scope(|scope| {
+        for (part, pixels) in image.chunks_mut(rows * width * 4).enumerate() {
+            scope.spawn(move || each_pixel(pixels, width, part * rows, look));
+        }
+    });
+}
+
+/// Runs `look` on every pixel of some rows, the first of them row `top`.
+fn each_pixel(pixels: &mut [u8], width: usize, top: usize, look: impl Fn([f32; 2], &mut [u8])) {
+    for (at, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        look([(at % width) as f32 + 0.5, (top + at / width) as f32 + 0.5], pixel);
+    }
+}
+
+/// A number from 0 to 1 that looks random, always the same for the same three.
+fn chance(x: i32, y: i32, seed: i32) -> f32 {
+    let mut mixed = (x.wrapping_mul(374_761_393) ^ y.wrapping_mul(668_265_263) ^ seed.wrapping_mul(1_274_126_177)) as u32;
+    mixed = (mixed ^ (mixed >> 13)).wrapping_mul(1_274_126_177);
+    mixed = (mixed ^ (mixed >> 16)).wrapping_mul(2_246_822_519);
+    (mixed ^ (mixed >> 15)) as f32 / u32::MAX as f32
+}
+
+/// Clouds from 0 to 1, `size` pixels a lump.
+fn cloud([x, y]: [f32; 2], size: f32, seed: i32) -> f32 {
+    let (mut sum, mut share, mut size) = (0.0, 0.5, size);
+    for octave in 0..4 {
+        let (u, v) = (x / size, y / size);
+        let (left, top) = (u.floor(), v.floor());
+        let [across, down] = [step(0.0, 1.0, u - left), step(0.0, 1.0, v - top)];
+        let corner = |dx: i32, dy: i32| chance(left as i32 + dx, top as i32 + dy, seed + octave);
+        let row = |dy: i32| corner(0, dy) + (corner(1, dy) - corner(0, dy)) * across;
+        sum += (row(0) + (row(1) - row(0)) * down) * share;
+        (share, size) = (share / 2.0, size / 2.0);
+    }
+    sum
+}
+
+/// The night sky behind the tree: clouds, stars, darker to the edges.
+fn night([width, height]: [u32; 2], scale: f32) -> RgbaImage {
+    let mut image = RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 255]));
+    let (wide, high) = (width as f32, height as f32);
+    every_pixel(&mut image, |spot, pixel| {
+        let far = ((spot[0] / wide - 0.5) * 2.0).hypot((spot[1] / high - 0.5) * 2.0);
+        let dark = 1.0 - 0.6 * step(0.35, 1.35, far);
+        let blue = step(0.42, 0.8, cloud(spot, 260.0 * scale, 7));
+        let red = step(0.45, 0.85, cloud(spot, 320.0 * scale, 40));
+        let color = [13.0 + 8.0 * blue + 26.0 * red, 14.0 + 16.0 * blue + 8.0 * red, 23.0 + 34.0 * blue + 20.0 * red];
+        for (channel, part) in pixel.iter_mut().zip(color) {
+            *channel = (part * dark) as u8;
+        }
+    });
+    for star in 0..(wide * high / (scale * scale) / 2600.0) as i32 {
+        let spot = [chance(star, 1, 3) * wide, chance(star, 2, 3) * high];
+        let bright = chance(star, 3, 3).powi(3);
+        disc(&mut image, spot, (0.5 + 0.8 * bright) * scale, None, mix([150, 170, 230], [255, 240, 215], chance(star, 4, 3)), 0.2 + 0.6 * bright);
+        if bright > 0.7 {
+            glow(&mut image, spot, 7.0 * scale, [170, 190, 255], 0.35);
+        }
+    }
+    image
 }
 
 #[cfg(test)]

@@ -370,7 +370,7 @@ impl App {
         let players_first = game.players_first(self.modifiers.shift_key());
         let message = |id: usize| messages.get(id).map_or("", String::as_str);
         let on_tree = game.passive_tree.frame.open && game.top_at(pointer.0, assets.message.size) == Some(Top::Esc(W::PassiveTree));
-        game.passive_tree.prepare(gpu, pointer.0, on_tree);
+        game.passive_tree.prepare(gpu, (grf, skill_info), font, pointer.0, on_tree);
 
         // The map's moving RSM 2 models, posed for now.
         game.world.animate(gpu, now);
@@ -1772,7 +1772,6 @@ impl App {
             .icons(&sheet)
             .into_iter()
             .chain(game.guild.as_ref().map(|guild| game.guild_window.icons(guild, skill_info)).unwrap_or_default())
-            .chain(game.passive_tree.icons(skill_info))
             .chain(homunculus::SkillList::icons(&game.mercenary_skills, skill_info))
             .chain(homunculus::SkillList::icons(&game.homunculus_skills, skill_info))
             .chain(game.hotkeys.keys.iter().flatten().filter(|key| key.skill).filter_map(|key| skill_info.get(&(key.id as u16)).map(skills::icon_path)));
@@ -2898,7 +2897,7 @@ impl App {
             choice.draw(shop_layer.window_of(Top::CartChoice), &assets.chrome, &assets.cart_choice, sprites, messages, pointer.0);
         }
         if game.passive_tree.frame.open {
-            game.passive_tree.draw(shop_layer.esc(W::PassiveTree), &mut tooltip, &assets.chrome, (icons, skill_info), font, pointer.0, on_tree);
+            game.passive_tree.draw(shop_layer.esc(W::PassiveTree), &mut tooltip, &assets.chrome, font, pointer.0, on_tree);
         }
         // The battleground queue, and its question: applying, leaving, or entering with the time left.
         if game.queue_window.frame.open {
