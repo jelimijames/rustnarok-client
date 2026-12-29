@@ -540,6 +540,33 @@ pub fn skill_pose(sprite_job: u16) -> usize {
     }
 }
 
+/// Skills a Werewolf bites with, and those it only howls for.
+const BITES: [u16; 4] = [6527, 6528, 6581, 6582];
+const HOWLS: [u16; 6] = [6524, 6525, 6529, 6553, 6576, 6577];
+/// Chop Chop: the Werewolf spins, an action no other body has.
+const CHOP_CHOP: u16 = 6552;
+/// Skills a Wereraptor flies at its target with, and those for itself.
+const FLIGHTS: [u16; 3] = [6535, 6557, 6590];
+const PREENS: [u16; 9] = [6531, 6532, 6536, 6559, 6583, 6584, 6585, 6587, 6591];
+
+/// The action a transformed Druid plays for a skill; None for every other body.
+// Which skill plays which isn't known from the game: this goes by what the pictures show.
+pub fn beast_action(body: u16, skill: u16) -> Option<usize> {
+    let (dash, still) = match body {
+        crate::actor::WEREWOLF if skill == CHOP_CHOP => return Some(13),
+        crate::actor::WEREWOLF => (&BITES[..], &HOWLS[..]),
+        crate::actor::WERERAPTOR => (&FLIGHTS[..], &PREENS[..]),
+        _ => return None,
+    };
+    Some(if dash.contains(&skill) {
+        11
+    } else if still.contains(&skill) {
+        12
+    } else {
+        10
+    })
+}
+
 /// The action held through a cast, by sprite job: the first swing for the Doram on foot, the skill action for
 /// everyone else.
 pub fn cast_pose(sprite_job: u16) -> usize {
@@ -590,6 +617,16 @@ pub fn hit_extra_ms(skill: u16) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn beasts_move_their_own_way() {
+        let wolf = |skill| beast_action(crate::actor::WEREWOLF, skill);
+        let raptor = |skill| beast_action(crate::actor::WERERAPTOR, skill);
+        assert_eq!([wolf(6526), wolf(6527), wolf(6529), wolf(6552)], [Some(10), Some(11), Some(12), Some(13)]);
+        // Its sprite has no 14th action.
+        assert_eq!([raptor(6533), raptor(6535), raptor(6536), raptor(6552)], [Some(10), Some(11), Some(12), Some(10)]);
+        assert_eq!(beast_action(4355, 6526), None);
+    }
 
     #[test]
     fn moves_by_skill() {

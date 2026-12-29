@@ -623,6 +623,31 @@ pub struct Look {
     pub option: u32,
     /// 2nd outfit: 1, or the outfit's job id (4332–4349). Anything else is the normal body.
     pub body: u16,
+    /// The beast a Druid is transformed into: `WEREWOLF`, `WERERAPTOR` or 0. Set by its status, never by the look the
+    /// server sends (`statuses_from`).
+    pub form: u16,
+}
+
+/// The sprite jobs of the Druid line's two beasts, and rathena's EFST_WEREWOLF and EFST_WERERAPTOR that show them.
+pub const WEREWOLF: u16 = 4356;
+pub const WERERAPTOR: u16 = 4357;
+const FORM_STATUSES: [(u16, u16); 2] = [(1675, WEREWOLF), (1680, WERERAPTOR)];
+
+/// The beast that status `kind` turns a player into.
+pub fn status_form(kind: u16) -> Option<u16> {
+    FORM_STATUSES.iter().find(|(status, _)| *status == kind).map(|&(_, form)| form)
+}
+
+impl Look {
+    /// The job whose body it's drawn with: the beast's, else `sprite_job`'s.
+    pub fn sprite_job(&self) -> u16 {
+        if self.form != 0 { self.form } else { sprite_job(self.job, self.option) }
+    }
+
+    /// Keeps what statuses did to the body of `before`: a look the server sends says nothing about them.
+    pub fn statuses_from(self, before: &Self) -> Self {
+        Self { option: self.option | before.option & ALL_RIDING_LOOK, form: before.form, ..self }
+    }
 }
 
 /// A 2nd-outfit body: the flag 1, or an outfit job id.
@@ -644,7 +669,9 @@ pub fn body_files(job: u16, male: bool, color: u16, style: u16) -> Option<BodyFi
     let race = if is_doram(job) { "도람족" } else { "인간족" };
     let dye_root = if is_doram(job) { "data\\palette\\도람족\\body" } else { "data\\palette\\몸" };
     let sprite = format!("data\\sprite\\{race}\\몸통\\{sex}\\{}_{sex}", names.body);
-    let dye = format!("{dye_root}\\{}_{sex}_{color}.pal", names.palette);
+    // A beast's dyes are the same for both sexes.
+    let dye_sex = if matches!(job, WEREWOLF | WERERAPTOR) { String::new() } else { format!("_{sex}") };
+    let dye = format!("{dye_root}\\{}{dye_sex}_{color}.pal", names.palette);
     if second_outfit(style) {
         Some(BodyFiles {
             sprite: format!("data\\sprite\\{race}\\몸통\\{sex}\\costume_1\\{}_{sex}_1", names.body),
@@ -960,7 +987,11 @@ impl SpriteSet {
     pub fn player(grf: &Grf, look: &Look, tables: &LookTables) -> Option<Self> {
         let sex = if look.sex == 0 { "여" } else { "남" };
         // Outfits and mounts change the body; the weapons and dyes go by it too.
-        let job = sprite_job(look.job, look.option);
+        let job = look.sprite_job();
+        // A beast's sprite is all of it: no head, gear or weapon is drawn on it.
+        let beast = look.form != 0;
+        let bare = Look { job: look.job, sex: look.sex, clothes_color: look.clothes_color, form: look.form, ..Default::default() };
+        let look = if beast { &bare } else { look };
         let names = job_sprites(job)?;
         let class = names.body;
         let race = if is_doram(look.job) { "도람족" } else { "인간족" };
@@ -983,6 +1014,7 @@ impl SpriteSet {
         }?;
         // The orcish bit replaces the hair with the orc face, placed as the head.
         let head = match orcish_head(look.job, look.option) {
+            _ if beast => None,
             Some(face) => load(format!("data\\sprite\\{face}"), None, Part::Head),
             None => load(
                 format!("data\\sprite\\{race}\\머리통\\{sex}\\{hair}_{sex}"),
@@ -3066,7 +3098,20 @@ impl Actor {
 
     /// The job the unit is drawn with: a player look's `sprite_job` (outfits, the wedding dress), else its job.
     pub fn drawn_job(&self) -> u16 {
-        if self.look.is_some() { sprite_job(self.job, self.body_option()) } else { self.job }
+        match &self.look {
+            Some(look) if look.form != 0 => look.form,
+            Some(_) => sprite_job(self.job, self.body_option()),
+            None => self.job,
+        }
+    }
+
+    /// The job its poses go by: the body drawn, before the all-jobs mount.
+    pub fn pose_job(&self) -> u16 {
+        match &self.look {
+            Some(look) if look.form != 0 => look.form,
+            Some(_) => sprite_job(self.job, self.option),
+            None => self.job,
+        }
     }
 
     /// The server's option word plus the all-jobs mount, which only the look holds.
@@ -3123,7 +3168,7 @@ impl Actor {
     /// Its attack action: a player's swing for its weapon.
     pub fn attack_motion(&self, tables: &LookTables) -> usize {
         self.look.as_ref().map_or(combat_actions(self.kind).0, |look| {
-            let job = sprite_job(look.job, look.option);
+            let job = look.sprite_job();
             let kind = if dual_wielder(job) && left_weapon(look, tables) { dual_type(job, look.weapon, look.left) } else { tables.weapon_type(look.weapon) };
             attack_action(job, look.sex, kind)
         })
@@ -4221,6 +4266,18 @@ mod tests {
         );
         assert_eq!(job_sprites(4218).map(|names| names.palette), Some("묘족"));
         assert!(job_sprites(4023).is_some() && job_sprites(4080).is_some() && job_sprites(31).is_none());
+    }
+
+    #[test]
+    fn a_transformed_druid_is_a_beast() {
+        assert_eq!([1675, 1680, 613].map(status_form), [Some(WEREWOLF), Some(WERERAPTOR), None]);
+        let wolf = Look { job: 4355, form: WEREWOLF, option: ALL_RIDING_LOOK, ..Default::default() };
+        assert_eq!([wolf.sprite_job(), Look { form: 0, ..wolf.clone() }.sprite_job()], [WEREWOLF, 4360]);
+        // What the server says of a look leaves the beast and the mount.
+        let heard = Look { job: 4355, hair: 3, ..Default::default() }.statuses_from(&wolf);
+        assert_eq!(heard, Look { hair: 3, ..wolf });
+        let files = body_files(WERERAPTOR, true, 1, 0).unwrap();
+        assert_eq!((files.sprite.as_str(), files.dye.as_str()), (r"data\sprite\인간족\몸통\남\WERERAPTOR_남", r"data\palette\몸\WERERAPTOR_1.pal"));
     }
 
     #[test]

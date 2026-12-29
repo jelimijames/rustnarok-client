@@ -4141,7 +4141,7 @@ impl App {
             MapEvent::ProgressCancel => {
                 game.casts.remove(&None);
                 game.effects.cut_twilight();
-                game.player.stop_holding(skill_motions::cast_pose(actor::sprite_job(game.player.job, game.player.option)));
+                game.player.stop_holding(skill_motions::cast_pose(game.player.pose_job()));
                 game.end_progress(true);
             }
             MapEvent::CastCancelled(source) => {
@@ -4226,15 +4226,23 @@ impl App {
                 if id == game.account_id && kind == ALL_RIDING {
                     game.riding = on;
                 }
-                // The all-jobs mount puts anyone's body on its job's mount.
-                if kind == ALL_RIDING {
+                // The all-jobs mount puts anyone's body on its job's mount; a Druid's transformation makes it a beast's.
+                let form = actor::status_form(kind);
+                if kind == ALL_RIDING || form.is_some() {
                     let actor = if id == game.account_id { Some(&mut game.player) } else { game.units.get_mut(&id) };
                     if let Some(actor) = actor
                         && let Some(look) = &mut actor.look
                     {
-                        let option = if on { look.option | actor::ALL_RIDING_LOOK } else { look.option & !actor::ALL_RIDING_LOOK };
-                        if look.option != option {
-                            look.option = option;
+                        let before = look.clone();
+                        match form {
+                            Some(form) if on => look.form = form,
+                            // The other beast's status may have come already.
+                            Some(form) if look.form == form => look.form = 0,
+                            Some(_) => {}
+                            None if on => look.option |= actor::ALL_RIDING_LOOK,
+                            None => look.option &= !actor::ALL_RIDING_LOOK,
+                        }
+                        if *look != before {
                             actor.sprites = SpriteSet::player(grf, look, look_tables);
                         }
                     }

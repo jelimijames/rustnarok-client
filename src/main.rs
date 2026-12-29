@@ -2174,6 +2174,7 @@ fn character_look(character: &Character) -> Look {
         robe: character.robe,
         option: character.option & actor::BODY_OPTIONS,
         body: character.body,
+        form: 0,
     }
 }
 
@@ -2194,6 +2195,7 @@ fn unit_look(unit: &net::Unit) -> Look {
         robe: unit.robe,
         option: unit.option & actor::BODY_OPTIONS,
         body: unit.body,
+        form: 0,
     }
 }
 
@@ -2206,7 +2208,10 @@ fn drawn_as_player(kind: u8, job: u16) -> bool {
 /// The look an entry brings for a unit already there, when it changes it: every move entry's, and a stand or new
 /// entry's only for a player (another unit keeps its job on those).
 fn refreshed_look(actor: &Actor, unit: &net::Unit, move_entry: bool) -> Option<Look> {
-    let look = unit_look(unit);
+    let look = match &actor.look {
+        Some(before) => unit_look(unit).statuses_from(before),
+        None => unit_look(unit),
+    };
     (drawn_as_player(unit.kind, unit.job) && (move_entry || unit.kind == PLAYER) && actor.look.as_ref() != Some(&look)).then_some(look)
 }
 

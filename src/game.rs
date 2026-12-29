@@ -4055,8 +4055,7 @@ impl Game {
             return None;
         }
         let (job, kind) = (actor.job, actor.kind);
-        // The poses go by the body drawn, before the all-jobs mount.
-        let body = if actor.look.is_some() { actor::sprite_job(actor.job, actor.option) } else { actor.job };
+        let body = actor.pose_job();
         let mut hit_ms = None;
         // A cast without cast time (but Asura Strike's) leaves the caster as it is. Meteor Storm's meteors (and the like)
         // show it on the third swing's last frame, with no motion.
@@ -4073,6 +4072,7 @@ impl Game {
             // The skill pose's hit comes on its frame 6, whichever action a body plays for it.
             let posed = matches!(motion, Some(skill_motions::Motion::Skill));
             let action = match motion {
+                Some(_) if skill_motions::beast_action(body, skill).is_some() => skill_motions::beast_action(body, skill),
                 // The cast pose, held for the cast.
                 None => {
                     actor.hold_for(skill_motions::cast_pose(body), now, pace);

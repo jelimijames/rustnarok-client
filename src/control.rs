@@ -1345,6 +1345,10 @@ fn game_state(app: &App, game: &Game) -> Value {
             if let Some(hp) = game.unit_hp.get(&id) {
                 unit["hp"] = json!(hp);
             }
+            // The beast a Druid is transformed into, as a sprite job.
+            if let Some(form) = actor.look.as_ref().map(|look| look.form).filter(|form| *form != 0) {
+                unit["form"] = form.into();
+            }
             if actor.hidden {
                 unit["hidden"] = true.into();
             }
@@ -2985,6 +2989,7 @@ fn player_look(look: &Look) -> Value {
         "head_mid": look.head_mid,
         "head_bottom": look.head_bottom,
         "body": look.body,
+        "form": look.form,
     })
 }
 
@@ -3535,8 +3540,11 @@ mod tests {
 
     #[test]
     fn reports_the_players_look() {
-        let look = Look { hair: 1, hair_color: 3, clothes_color: 2, head_top: 16, head_mid: 0, head_bottom: 4, ..Look::default() };
-        assert_eq!(player_look(&look), json!({"hair": 1, "hair_color": 3, "clothes_color": 2, "head_top": 16, "head_mid": 0, "head_bottom": 4, "body": 0}));
+        let look = Look { hair: 1, hair_color: 3, clothes_color: 2, head_top: 16, head_mid: 0, head_bottom: 4, form: 4356, ..Look::default() };
+        assert_eq!(
+            player_look(&look),
+            json!({"hair": 1, "hair_color": 3, "clothes_color": 2, "head_top": 16, "head_mid": 0, "head_bottom": 4, "body": 0, "form": 4356})
+        );
     }
 
     #[test]
