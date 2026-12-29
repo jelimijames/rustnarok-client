@@ -27,14 +27,17 @@ const LINE: f32 = 15.0;
 /// A notable's row in the panel: its name and two lines of what it does.
 const ROW: f32 = 48.0;
 const PAD: f32 = 10.0;
-/// How far the core reaches from the middle, and the whole tree with its rings of skills, with some room.
-const REACH: [f32; 2] = [495.0, 1075.0];
+/// Between two lines of a name on the tree.
+const ROW_STEP: f32 = LINE - 2.0;
+/// How far the core reaches from the middle, with some room.
+const REACH: f32 = 495.0;
 const MOST_ZOOM: f32 = 2.0;
 /// From this zoom the names show, and a skill's two choices can be pressed.
 const CLOSE: f32 = 0.62;
-/// The circle round the core, where the innermost skills hang, and the band round the skills with the sectors' names.
+/// The circle round the core, where the innermost skills hang, and the band with the sectors' names,
+/// from the outermost skills.
 const CORE_EDGE: f32 = 474.0;
-const BAND: [f32; 2] = [1004.0, 1066.0];
+const BAND: [f32; 2] = [44.0, 106.0];
 /// How many threads draw the tree, a strip of it each.
 const STRIPS: u32 = 12;
 /// Half a sector's width, in degrees.
@@ -286,6 +289,11 @@ impl Tree {
         self.nodes.get(id.checked_sub(1)?)
     }
 
+    /// The band round the skills, from and to how far out; none round the core alone.
+    fn band(&self) -> Option<[f32; 2]> {
+        self.rings.last().map(|ring| BAND.map(|out| ring + out))
+    }
+
     /// What opens a gate.
     fn gate(&self, gate: usize) -> &str {
         self.line.map_or("", |line| &line.gates[gate])
@@ -519,6 +527,13 @@ pub struct Window {
     solids: Option<Solids>,
 }
 
+/// A node's name: its lines, and the middle of their top.
+struct Label {
+    node: usize,
+    lines: Vec<String>,
+    at: [f32; 2],
+}
+
 struct Solids {
     edge: Texture,
     tip: Texture,
@@ -575,7 +590,7 @@ impl Window {
     }
 
     fn reach(&self) -> f32 {
-        REACH[usize::from(self.has_skills())]
+        self.tree.band().map_or(REACH, |band| band[1] + 9.0)
     }
 
     /// The tree's place inside the window.
@@ -966,34 +981,19 @@ impl Window {
             canvas.outlined_in(text, at([(x - font.width(text) / 2.0).round(), y.round()]), color);
         };
         let near = !has_skills || self.zoom >= CLOSE;
-        for node in self.tree.nodes.iter().filter(|_| near) {
-            let [x, y] = self.spot(node.at);
-            let has = state.has(node.id);
-            if matches!(node.kind, Kind::Keystone | Kind::Trade) {
-                // A trade's name goes on its far side from the skill, whose choices are beside it.
-                let above = node.kind == Kind::Trade && node.near.iter().any(|&host| self.tree.node(host).is_some_and(|host| host.at[1] > node.at[1]));
-                let offset = if above { -self.radius(node.kind) - LINE } else { self.radius(node.kind) * 1.25 + 3.0 };
-                let aside = if node.kind == Kind::Trade { -24.0 } else { 0.0 };
-                label(&node.name, [x + aside, y + offset], if has { GOLD } else { TEXT });
-            } else if let Some(skill) = &node.skill {
-                let level = state.levels[node.id];
-                let below = y + self.radius(node.kind) + 4.0;
-                let color = if has {
-                    GOLD
-                } else if state.open(node.gate) {
-                    TEXT
-                } else {
-                    DIM
-                };
-                let ranks = format!("{}/{}", level.min(skill.ranks), skill.ranks);
-                let names = window::wrap(font, &node.name, 118.0, 2);
-                for (row, text) in names.iter().chain([&ranks]).enumerate() {
-                    label(text, [x, below + row as f32 * (LINE - 2.0)], color);
-                }
-                for (side, letter) in [(1, "A"), (2, "B")] {
-                    if let Some([x, y]) = self.choice_spot(node, side) {
-                        label(letter, [x, y - 7.0], if usize::from(level) == 6 + side { [255, 255, 255] } else { DIM });
-                    }
+        for Label { node, lines, at } in if near { self.labels(font) } else { Vec::new() } {
+            let Some(node) = self.tree.node(node) else { continue };
+            let color = match (state.has(node.id), node.skill.is_none() || state.open(node.gate)) {
+                (true, _) => GOLD,
+                (_, true) => TEXT,
+                _ => DIM,
+            };
+            for (row, text) in lines.iter().enumerate() {
+                label(text, [at[0], at[1] + row as f32 * ROW_STEP], color);
+            }
+            for (side, letter) in [(1, "A"), (2, "B")] {
+                if let Some([x, y]) = self.choice_spot(node, side) {
+                    label(letter, [x, y - 7.0], if usize::from(state.levels[node.id]) == 6 + side { [255, 255, 255] } else { DIM });
                 }
             }
         }
@@ -1007,13 +1007,15 @@ impl Window {
             for (ring, radius) in self.tree.rings.iter().enumerate() {
                 let [x, y] = self.spot([0.0, *radius]);
                 let color = if state.open(ring) { [236, 226, 204] } else { DIM };
-                // Two lines, so it stays between the sectors from afar.
-                match self.tree.gate(ring).rsplit_once(" Lv ") {
-                    Some((class, level)) => {
-                        label(class, [x, y - 14.0], color);
-                        label(&format!("Lv {level}"), [x, y - 1.0], color);
-                    }
-                    None => label(self.tree.gate(ring), [x, y - 7.0], color),
+                // As much of it as there's room for between the sectors.
+                let wide = self.gap(ring);
+                let rows: &[&str] = match self.tree.gate(ring).rsplit_once(" Lv ") {
+                    Some((class, level)) => &[class, &format!("Lv {level}")],
+                    None => &[self.tree.gate(ring)],
+                };
+                let rows = if font.width(rows[0]) <= wide { rows } else { &rows[1..] };
+                for (row, text) in rows.iter().enumerate() {
+                    label(text, [x, y - 1.0 - ROW_STEP * (rows.len() as f32 / 2.0 - row as f32)], color);
                 }
             }
         }
@@ -1022,6 +1024,67 @@ impl Window {
         if on_top && let Some(hit @ (Hit::Node(_) | Hit::Choice(..))) = self.hit(cursor) {
             self.draw_tip(tooltip, solids, font, hit, cursor);
         }
+    }
+
+    /// The names on the tree, each where it covers the least of the nodes and of the names before it. Where they go
+    /// doesn't change when the tree is dragged.
+    fn labels(&self, font: &Font) -> Vec<Label> {
+        let square = |[x, y]: [f32; 2], radius: f32| [x - radius, y - radius, radius * 2.0, radius * 2.0];
+        let mut taken: Vec<[f32; 4]> = Vec::new();
+        for node in self.tree.nodes.iter() {
+            taken.push(square(self.spot(node.at), self.radius(node.kind)));
+            taken.extend([1, 2].iter().filter_map(|&side| self.choice_spot(node, side)).map(|spot| square(spot, CHOICE[1] * self.zoom)));
+        }
+        let state = self.state.unwrap_or_default();
+        let named = |kinds: [Kind; 2]| self.tree.nodes.iter().filter(move |node| kinds.contains(&node.kind));
+        let mut labels = Vec::new();
+        // A trade's name has the most places to go, so it's last.
+        for node in named([Kind::Skill, Kind::Keystone]).chain(named([Kind::Trade; 2])) {
+            let ([x, y], radius) = (self.spot(node.at), self.radius(node.kind));
+            let lines = match &node.skill {
+                Some(skill) => {
+                    let mut lines = window::wrap(font, &node.name, 118.0, 2);
+                    lines.push(format!("{}/{}", state.levels[node.id].min(skill.ranks), skill.ranks));
+                    lines
+                }
+                None => vec![node.name.clone()],
+            };
+            let wide = lines.iter().map(|line| font.width(line)).fold(0.0, f32::max);
+            let high = lines.len() as f32 * ROW_STEP;
+            let reach = radius * if node.kind == Kind::Keystone { 1.3 } else { 1.0 } + 4.0;
+            let (below, above, beside) = (y + reach, y - reach - high - 2.0, y - high / 2.0 - 1.0);
+            let mut places = vec![[x, below], [x, above], [x - 24.0, below], [x + 24.0, below], [x - 24.0, above], [x + 24.0, above]];
+            if node.kind == Kind::Trade {
+                let aside = reach + wide / 2.0 + 1.0;
+                places.extend([[x + aside, beside], [x - aside, beside]]);
+            }
+            let covered = |&[x, y]: &[f32; 2]| -> f32 {
+                let shared = |from: f32, side: f32, other: f32, wide: f32| ((from + side).min(other + wide) - from.max(other)).max(0.0);
+                taken.iter().map(|area| shared(x - wide / 2.0, wide, area[0], area[2]) * shared(y, high, area[1], area[3])).sum()
+            };
+            // The first place wins unless another is clearly better.
+            let mut best = (places[0], covered(&places[0]));
+            for place in &places[1..] {
+                let covers = covered(place);
+                if covers + 4.0 < best.1 {
+                    best = (*place, covers);
+                }
+            }
+            taken.push([best.0[0] - wide / 2.0, best.0[1], wide, high]);
+            labels.push(Label { node: node.id, lines, at: best.0 });
+        }
+        labels
+    }
+
+    /// How wide a text straight below the middle can be on a ring before it touches a node.
+    fn gap(&self, ring: usize) -> f32 {
+        let [middle, y] = self.spot([0.0, self.tree.rings[ring]]);
+        let outer = self.tree.nodes.iter().filter(|node| matches!(node.kind, Kind::Skill | Kind::Trade)).filter_map(|node| {
+            let ([x, spot], radius) = (self.spot(node.at), self.radius(node.kind) + 5.0);
+            let choice = if self.zoom >= CLOSE && node.skill.is_some() { (CHOICE[0] + CHOICE[1]) * self.zoom } else { 0.0 };
+            ((spot - y).abs() < radius + ROW_STEP).then(|| (x - middle).abs() - radius.max(choice))
+        });
+        outer.fold(f32::INFINITY, f32::min) * 2.0
     }
 
     fn draw_panel(&self, layer: &mut Layer<'_>, font: &Font) {
@@ -1285,12 +1348,12 @@ impl Brush<'_> {
         let state = drawn.state.unwrap_or_default();
         let start = at([0.0; 2]);
         self.rasterize_dial(image, drawn, start, &state);
-        if let Some(line) = self.tree.line {
+        if let (Some(line), Some(band)) = (self.tree.line, self.tree.band()) {
             let size = (40.0 * drawn.scale).clamp(12.0 * screen_scale(), 34.0 * screen_scale());
             for (index, name) in line.sectors.iter().enumerate() {
                 let turn = (index as f32 * 72.0 - 90.0).to_radians();
                 let text = font.render_bold(name, lit(SECTORS[index % SECTORS.len()], 1.1), size);
-                bend_text(image, start, (BAND[0] + BAND[1]) / 2.0 * drawn.scale, turn, &text);
+                bend_text(image, start, (band[0] + band[1]) / 2.0 * drawn.scale, turn, &text);
             }
         }
 
@@ -1410,7 +1473,8 @@ impl Brush<'_> {
             (near.0, near.1 / far.max(0.001))
         };
         let (half_sin, half_cos) = SECTOR_HALF.to_radians().sin_cos();
-        let last = if skills { BAND[1] } else { CORE_EDGE };
+        let band = self.tree.band().unwrap_or([CORE_EDGE; 2]);
+        let last = band[1];
         let mut circles = vec![(CORE_EDGE, BRONZE, 0.8), (CORE_EDGE - 9.0, BRONZE, 0.35)];
         circles.extend([120.0, 275.0].map(|radius| (radius, [92, 88, 112], 0.35)));
         if skills {
@@ -1433,18 +1497,18 @@ impl Brush<'_> {
                 // How far inside the sector's edge, in pixels.
                 let inside = (half_sin * cos - half_cos * (1.0 - cos * cos).max(0.0).sqrt()) * far * scale;
                 let within = (inside + 0.5).clamp(0.0, 1.0);
-                if far < BAND[0] {
+                if far < band[0] {
                     blend(pixel, NIGHT, 0.35);
-                    blend(pixel, color, within * (0.05 + 0.12 * step(CORE_EDGE, BAND[0], far) * step(half_cos, 1.0, cos)));
+                    blend(pixel, color, within * (0.05 + 0.12 * step(CORE_EDGE, band[0], far) * step(half_cos, 1.0, cos)));
                     blend(pixel, color, (1.2 * line - inside.abs()).clamp(0.0, 1.0) * 0.4);
                 } else {
                     // The band: a plate over each sector, joined by a thin line.
-                    let edge = (far - BAND[0]).min(BAND[1] - far) * scale;
+                    let edge = (far - band[0]).min(band[1] - far) * scale;
                     blend(pixel, [17, 16, 24], within * 0.85 * (edge + 0.5).clamp(0.0, 1.0));
                     blend(pixel, color, within * 0.10 * (edge + 0.5).clamp(0.0, 1.0));
                     let rim = (1.5 * line - edge.min(inside).abs()).clamp(0.0, 1.0) * within;
                     blend(pixel, mix(BRONZE, color, 0.35), rim * 0.9);
-                    let middle = ((BAND[0] + BAND[1]) / 2.0 - far).abs() * scale;
+                    let middle = ((band[0] + band[1]) / 2.0 - far).abs() * scale;
                     blend(pixel, BRONZE, (1.2 * line - middle).clamp(0.0, 1.0) * (1.0 - within) * 0.6);
                 }
             }
@@ -1458,7 +1522,7 @@ impl Brush<'_> {
         // A stud between each two plates.
         for index in (0..SECTORS.len()).filter(|_| skills) {
             let turn = (index as f32 * 72.0 - 54.0).to_radians();
-            let radius = (BAND[0] + BAND[1]) / 2.0 * scale;
+            let radius = (band[0] + band[1]) / 2.0 * scale;
             let spot = [start[0] + turn.cos() * radius, start[1] + turn.sin() * radius];
             diamond(image, spot, 22.0 * scale.max(0.3), NIGHT, 1.0);
             diamond(image, spot, 18.0 * scale.max(0.3), BRONZE, 1.0);
@@ -1866,7 +1930,7 @@ mod tests {
                 let name = format!("{}: {}", line.title, node.name);
                 assert_eq!(node.id, index + 1);
                 assert!(node.stats.keys().all(|key| tree.stats.contains_key(key)), "{name}");
-                assert!(node.at[0].hypot(node.at[1]) < REACH[usize::from(node.id > 56)], "{name}");
+                assert!(node.at[0].hypot(node.at[1]) < if node.id > 56 { tree.band().unwrap()[0] - node.kind.radius() } else { REACH }, "{name}");
                 assert!(!tree.gate(node.gate).is_empty() || node.gate == 0, "{name}");
                 assert!(!tree.path(&everything, node.id).is_empty(), "{name} can't be reached");
                 for &near in node.near.iter().filter(|&&near| near != 0 && node.id > 56) {
@@ -2030,6 +2094,30 @@ mod tests {
         let after = middle(&window, "tree_node_60");
         assert!((after[0] - to[0]).abs() < 0.1 && (after[1] - to[1]).abs() < 0.1, "the node stays under the pointer");
         assert!(!window.wheel([0.0, 0.0], 1), "beside the window");
+    }
+
+    #[test]
+    fn names_stay_off_the_nodes() {
+        let font = Font::load();
+        let mut covered = Vec::new();
+        for line in &FILE.lines {
+            let mut window = open(&line_of(5, line.number, 127, &[], "1|0|0"));
+            window.zoom = 1.0;
+            for label in window.labels(&font).iter().filter(|label| label.node > 56) {
+                let wide = label.lines.iter().map(|line| font.width(line)).fold(0.0, f32::max);
+                let high = label.lines.len() as f32 * ROW_STEP;
+                for node in &window.tree.nodes {
+                    let ([x, y], radius) = (window.spot(node.at), window.radius(node.kind));
+                    let away = |at: f32, from: f32, side: f32| (from - at).max(at - from - side).max(0.0);
+                    let far = away(x, label.at[0] - wide / 2.0, wide).hypot(away(y, label.at[1], high));
+                    // A corner of a name may touch a rim, no more.
+                    if far <= radius * 0.5 {
+                        covered.push(format!("{}: {:?} is on {}", line.title, label.lines, node.name));
+                    }
+                }
+            }
+        }
+        assert!(covered.is_empty(), "{covered:#?}");
     }
 
     #[test]
