@@ -20,7 +20,7 @@ use crate::{Layer, contains, screen, screen_scale, skills};
 
 /// What the server's state lines start with.
 const PREFIX: &str = "[C4T]|";
-const TITLE: &str = "Passive Tree";
+pub const TITLE: &str = "Passive Tree";
 const PANEL: f32 = 250.0;
 const BUTTON_HEIGHT: f32 = 20.0;
 const LINE: f32 = 15.0;
@@ -1578,6 +1578,35 @@ fn grouped(number: u32) -> String {
         text.push(digit);
     }
     text
+}
+
+/// The menu button's picture on the plate of `button`, another button's: a gold node and the six branches' round it.
+pub fn menu_icon(mut button: RgbaImage) -> RgbaImage {
+    const MIDDLE: [f32; 2] = [15.0, 15.0];
+    let plate = button.get_pixel_checked(3, 6).map_or(NIGHT, |pixel| [pixel[0], pixel[1], pixel[2]]);
+    // Whole pixels, as the game's own are.
+    let mut fill = |[cx, cy]: [f32; 2], reach: f32, color: [u8; 3]| {
+        paint(&mut button, around([cx, cy], reach + 1.0), color, |[x, y]| f32::from((x - 0.5 - cx).hypot(y - 0.5 - cy) <= reach));
+    };
+    for y in 3..28 {
+        for x in 3..28 {
+            fill([x as f32, y as f32], 0.4, plate);
+        }
+    }
+    let nodes: Vec<_> = BRANCHES.iter().zip([[15.0, 6.0], [23.0, 10.5], [23.0, 19.5], [15.0, 24.0], [7.0, 19.5], [7.0, 10.5]]).collect();
+    for (_, node) in &nodes {
+        for at in 0..=20 {
+            let part = at as f32 / 20.0;
+            fill([MIDDLE[0] + (node[0] - MIDDLE[0]) * part, MIDDLE[1] + (node[1] - MIDDLE[1]) * part], 0.75, BRONZE);
+        }
+    }
+    for (color, node, radius) in nodes.into_iter().map(|(color, node)| (*color, node, 2.3)).chain([(GOLD, MIDDLE, 3.6)]) {
+        fill(node, radius + 1.0, NIGHT);
+        fill(node, radius, lit(color, 0.7));
+        fill([node[0] - 0.5, node[1] - 0.5], radius - 0.7, color);
+        fill([node[0] - radius * 0.35, node[1] - radius * 0.35], radius * 0.33, PALE);
+    }
+    button
 }
 
 /// Blends into the pixels of the box [x0, y0, x1, y1] the colour `look` gives each, by how much it says.

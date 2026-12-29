@@ -1476,6 +1476,7 @@ impl App {
                                 game.skill_window.frame.toggle();
                                 game.raise(Panel::Skills);
                             }
+                            Some("passive_tree") => game.toggle_passive_tree(),
                             Some("party") => {
                                 game.party_window.frame.toggle();
                                 game.raise(Panel::Party);

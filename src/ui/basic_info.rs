@@ -8,10 +8,10 @@ use rustnarok_client::messages::fill;
 use rustnarok_client::net;
 use rustnarok_client::text::Font;
 
-use crate::render::{Gpu, Texture};
+use crate::render::{Gpu, Texture, load_image};
 use crate::shortcuts::{Action, Shortcuts};
 use crate::window::{Chrome, Frame, TITLE_HEIGHT};
-use crate::{Layer, UI, contains, offset};
+use crate::{Layer, UI, contains, offset, passive_tree};
 
 const WIDTH: f32 = 220.0;
 const BASE_BUTTON: [f32; 2] = [3.0, 3.0];
@@ -304,12 +304,16 @@ pub fn bar_text_fitting(now: i64, most: i64, font: &Font) -> String {
         .unwrap_or_else(|| format!("{}/{}", units(now), units(most)))
 }
 
-/// The menu's buttons in the game's order (menu_icon\bt_<name>.bmp).
-pub const ORDER: [&str; 24] = [
+/// The passive tree's button: a private server's own window, so its picture is ours too (`passive_tree::menu_icon`).
+const TREE: &str = "passive_tree";
+
+/// The menu's buttons in the game's order (menu_icon\bt_<name>.bmp), the passive tree's after the skills'.
+pub const ORDER: [&str; 25] = [
     "status",
     "equip",
     "item",
     "skill",
+    TREE,
     "booking",
     "party",
     "guild",
@@ -332,7 +336,7 @@ pub const ORDER: [&str; 24] = [
     "probability",
 ];
 
-/// The buttons that show, in the game's order: all of its list but battle and booking (rows of 5, 5, 5, 5 and 2). The
+/// The buttons that show, in the game's order: all of its list but battle and booking (rows of 5, 5, 5, 5 and 3). The
 /// shop button opens the cash shop, as /cashshop does; the battleground queue stays on /battleground, the party board
 /// on its shortcut.
 pub fn visible() -> Vec<&'static str> {
@@ -394,7 +398,17 @@ impl Assets {
             exp_fill: gpu.solid(EXP_FILL),
             toggles: [image(format!("{menu}bt_menu_normal.bmp")), image(format!("{menu}bt_menu_close_normal.bmp"))],
             menu: image(format!("{menu}bg_menu.tga")),
-            icons: ORDER.iter().map(|name| (*name, gpu.try_load_texture(grf, &format!("{menu}bt_{}.bmp", name.to_lowercase()), false).ok())).collect(),
+            icons: ORDER
+                .iter()
+                .map(|&name| {
+                    let path = |name: &str| format!("{menu}bt_{}.bmp", name.to_lowercase());
+                    let icon = match name {
+                        TREE => load_image(grf, &path("skill")).ok().map(|button| gpu.texture(&passive_tree::menu_icon(button), false)),
+                        _ => gpu.try_load_texture(grf, &path(name), false).ok(),
+                    };
+                    (name, icon)
+                })
+                .collect(),
             status_doram: gpu.try_load_texture(grf, &format!("{menu}bt_status_doram.bmp"), false).ok(),
             mail_new: gpu.try_load_texture(grf, &format!("{menu}bt_mail_new.bmp"), false).ok(),
             achievement_new: gpu.try_load_texture(grf, &format!("{menu}bt_achievement_new.bmp"), false).ok(),
@@ -853,6 +867,7 @@ pub fn menu_tip(button: &str, messages: &[String], keys: impl Fn(Action) -> Opti
         "equip" => (104, Some(Action::Equipment)),
         "item" => (106, Some(Action::Inventory)),
         "skill" => (283, Some(Action::Skills)),
+        TREE => return Some(format!("{} (Alt+P)", passive_tree::TITLE)),
         "party" => (103, Some(Action::Party)),
         "guild" => (3134, Some(Action::Guild)),
         "quest" => (1317, Some(Action::Quests)),
@@ -962,7 +977,7 @@ mod tests {
 
     #[test]
     fn shows_the_games_buttons_on_its_grid() {
-        // The 22 names in order (all but battle and booking).
+        // The game's 22 names in order (all but battle and booking), and the passive tree.
         assert_eq!(
             visible(),
             [
@@ -970,6 +985,7 @@ mod tests {
                 "equip",
                 "item",
                 "skill",
+                "passive_tree",
                 "party",
                 "guild",
                 "quest",
@@ -999,14 +1015,14 @@ mod tests {
             (first, window.button_corner(4), window.button_corner(5), window.button_corner(13)),
             ([9.0, 153.0], [177.0, 153.0], [9.0, 196.0], [135.0, 239.0])
         );
-        // The last two in the fifth row at x 9 and 51, 172 below the first.
+        // The last three in the fifth row from x 9, 172 below the first.
         assert_eq!(window.button_corner(20), [9.0, first[1] + 172.0]);
-        assert_eq!(window.button_corner(21), [51.0, first[1] + 172.0]);
+        assert_eq!(window.button_corner(22), [93.0, first[1] + 172.0]);
         window.frame.open = true;
         window.menu_open = true;
         let corner = window.button_corner(6);
-        assert_eq!(window.hit(window.frame.at([corner[0] + 5.0, corner[1] + 5.0])), Some(Hit::Menu("quest")));
-        assert_eq!(window.menu_boxes().len(), 22);
+        assert_eq!(window.hit(window.frame.at([corner[0] + 5.0, corner[1] + 5.0])), Some(Hit::Menu("guild")));
+        assert_eq!(window.menu_boxes().len(), 23);
         assert_eq!(window.height(), 134.0 + 19.0 + 5.0 * 43.0);
         window.fourth = true;
         assert_eq!(window.button_corner(0), [9.0, 168.0]);
@@ -1022,9 +1038,9 @@ mod tests {
         assert_eq!(window.hit(window.frame.at([100.0, 63.0])), Some(Hit::MenuToggle));
         assert_ne!(window.hit(window.frame.at([100.0, 54.0])), Some(Hit::MenuToggle));
         window.menu_open = true;
-        assert_eq!((window.button_corner(0), window.menu_boxes().len()), ([9.0, 74.0], 22));
+        assert_eq!((window.button_corner(0), window.menu_boxes().len()), ([9.0, 74.0], 23));
         let corner = window.button_corner(6);
-        assert_eq!(window.hit(window.frame.at([corner[0] + 5.0, corner[1] + 5.0])), Some(Hit::Menu("quest")));
+        assert_eq!(window.hit(window.frame.at([corner[0] + 5.0, corner[1] + 5.0])), Some(Hit::Menu("guild")));
         window.fourth = true;
         assert_eq!(window.button_corner(0), [9.0, 90.0]);
     }
