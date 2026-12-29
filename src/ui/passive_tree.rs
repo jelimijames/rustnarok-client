@@ -59,6 +59,8 @@ struct File {
     key_cost: i32,
     key_limit: usize,
     skills: Vec<SkillNode>,
+    trade_cost: i32,
+    trades: Vec<TradeNode>,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +92,18 @@ struct SkillNode {
     at: [f32; 2],
 }
 
+#[derive(Deserialize)]
+struct TradeNode {
+    id: usize,
+    name: String,
+    ring: usize,
+    sector: usize,
+    good: String,
+    bad: String,
+    near: Vec<usize>,
+    at: [f32; 2],
+}
+
 pub struct Tree {
     stats: BTreeMap<String, String>,
     branches: Vec<[String; 2]>,
@@ -100,6 +114,7 @@ pub struct Tree {
     gates: Vec<String>,
     key_cost: i32,
     key_limit: usize,
+    trade_cost: i32,
 }
 
 struct Node {
@@ -114,6 +129,8 @@ struct Node {
     /// The bit of `State::gates` that opens it.
     gate: usize,
     skill: Option<Skill>,
+    /// What a trade gives, and what it takes for that.
+    trade: Option<[String; 2]>,
 }
 
 struct Skill {
@@ -132,6 +149,8 @@ enum Kind {
     Notable,
     Keystone,
     Skill,
+    /// Something good for something bad.
+    Trade,
 }
 
 impl Kind {
@@ -141,6 +160,7 @@ impl Kind {
             Self::Notable => 17.0,
             Self::Keystone => 23.0,
             Self::Skill => 25.0,
+            Self::Trade => 17.0,
         }
     }
 }
@@ -194,6 +214,7 @@ impl Tree {
             at: node.at,
             gate: node.gate,
             skill: None,
+            trade: None,
         });
         let skills = file.skills.into_iter().map(|node| Node {
             id: node.id,
@@ -205,9 +226,22 @@ impl Tree {
             at: node.at,
             gate: node.ring,
             skill: Some(Skill { id: node.sid, ranks: node.ranks, cost: node.cost, texts: [node.rank, node.a, node.b] }),
+            trade: None,
+        });
+        let trades = file.trades.into_iter().map(|node| Node {
+            id: node.id,
+            name: node.name,
+            kind: Kind::Trade,
+            color: SECTORS[node.sector % SECTORS.len()],
+            stats: BTreeMap::new(),
+            near: node.near,
+            at: node.at,
+            gate: node.ring,
+            skill: None,
+            trade: Some([node.good, node.bad]),
         });
         Self {
-            nodes: core.chain(skills).collect(),
+            nodes: core.chain(skills).chain(trades).collect(),
             stats: file.stats,
             branches: file.branches,
             rings: file.rings.into_iter().zip(file.radius).collect(),
@@ -215,6 +249,7 @@ impl Tree {
             gates: file.gates,
             key_cost: file.key_cost,
             key_limit: file.key_limit,
+            trade_cost: file.trade_cost,
         }
     }
 
@@ -222,13 +257,17 @@ impl Tree {
         self.nodes.get(id.checked_sub(1)?)
     }
 
-    /// The nodes a character has a use for: only the Knight line has skills in the tree.
+    /// The nodes a character has a use for: only the Knight line has more than the core.
     fn shown(&self, skills: bool) -> impl Iterator<Item = &Node> {
-        self.nodes.iter().filter(move |node| skills || node.skill.is_none())
+        self.nodes.iter().filter(move |node| skills || !matches!(node.kind, Kind::Skill | Kind::Trade))
     }
 
     fn price(&self, node: &Node, state: &State) -> i32 {
-        if node.kind == Kind::Keystone && state.has_skills() { self.key_cost } else { 1 }
+        match node.kind {
+            Kind::Keystone if state.has_skills() => self.key_cost,
+            Kind::Trade => self.trade_cost,
+            _ => 1,
+        }
     }
 
     /// The fewest nodes to take to reach `goal`, in the order they can be taken. Empty when it's taken already, or
@@ -802,7 +841,11 @@ impl Window {
                 (_, _, true) => color,
                 _ => color.map(|part| part / 3 + 35),
             };
-            if node.kind == Kind::Keystone {
+            if node.kind == Kind::Trade {
+                square(&mut image, spot, radius, [edge; 2]);
+                let halves = [GREEN, RED].map(|color| if has { color } else { color.map(|part| part / 3 + 10) });
+                square(&mut image, spot, radius - 3.0 * grow, halves);
+            } else if node.kind == Kind::Keystone {
                 diamond(&mut image, spot, radius * 1.25, edge);
                 diamond(&mut image, spot, radius * 1.25 - 3.0 * grow, fill);
                 disc(&mut image, spot, radius * 0.45, None, if has { [255, 250, 235] } else { edge }, 1.0);
@@ -902,8 +945,12 @@ impl Window {
         for node in self.tree.shown(has_skills).filter(|_| near) {
             let [x, y] = self.spot(node.at);
             let has = state.has(node.id);
-            if node.kind == Kind::Keystone {
-                label(&node.name, [x, y + self.radius(node.kind) * 1.25 + 3.0], if has { GOLD } else { TEXT });
+            if matches!(node.kind, Kind::Keystone | Kind::Trade) {
+                // A trade's name goes on its far side from the skill, whose choices are beside it.
+                let above = node.kind == Kind::Trade && node.near.iter().any(|&host| self.tree.node(host).is_some_and(|host| host.at[1] > node.at[1]));
+                let offset = if above { -self.radius(node.kind) - LINE } else { self.radius(node.kind) * 1.25 + 3.0 };
+                let aside = if node.kind == Kind::Trade { -24.0 } else { 0.0 };
+                label(&node.name, [x + aside, y + offset], if has { GOLD } else { TEXT });
             } else if let Some(skill) = &node.skill {
                 let level = state.levels[node.id];
                 let below = y + self.radius(node.kind) + 4.0;
@@ -1100,12 +1147,17 @@ impl Window {
             let kind = match node.kind {
                 Kind::Notable => "  (Notable)",
                 Kind::Keystone => "  (Keystone)",
+                Kind::Trade => "  (โหนดแลก)",
                 _ => "",
             };
             add(&format!("{}{kind}", node.name), node.color);
             // What a keystone takes away reads red.
             for (text, good) in self.tree.stat_lines(&node.stats) {
                 add(&text, if good { TEXT } else { RED });
+            }
+            if let Some([good, bad]) = &node.trade {
+                add(&format!("ได้: {good}"), GREEN);
+                add(&format!("เสีย: {bad}"), RED);
             }
         }
         if let (Some(state), Some(plan)) = (self.state, self.plan(hit)) {
@@ -1239,6 +1291,13 @@ fn arc(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, wide: f32, part: 
     });
 }
 
+/// A square, its left and right halves in their own colours.
+fn square(image: &mut RgbaImage, [cx, cy]: [f32; 2], half: f32, colors: [[u8; 3]; 2]) {
+    for (color, [from, to]) in colors.into_iter().zip([[cx - half, cx], [cx, cx + half]]) {
+        paint(image, [from, cy - half, to, cy + half], color, |[x, y]| (half - (y - cy).abs() + 0.5).min(x - from + 0.5).min(to - x + 0.5));
+    }
+}
+
 fn diamond(image: &mut RgbaImage, [cx, cy]: [f32; 2], radius: f32, color: [u8; 3]) {
     let reach = radius + 1.0;
     paint(image, [cx - reach, cy - reach, cx + reach, cy + reach], color, |[x, y]| {
@@ -1272,7 +1331,7 @@ mod tests {
     }
 
     fn line_of(free: i32, line: u8, gates: u32, taken: &[(usize, u8)], ascend: &str) -> String {
-        let mut levels = vec!['0'; 112];
+        let mut levels = vec!['0'; 122];
         for &(id, level) in taken {
             levels[id] = char::from(b'0' + level);
         }
@@ -1317,16 +1376,16 @@ mod tests {
     #[test]
     fn the_tree_is_whole() {
         let tree = Tree::load();
-        assert_eq!(tree.nodes.len(), 111);
+        assert_eq!(tree.nodes.len(), 121);
         assert_eq!(tree.nodes.iter().position(|node| node.skill.is_some()), Some(56));
         let everything = State { gates: 127, line: 2, ..State::default() };
         for (index, node) in tree.nodes.iter().enumerate() {
             assert_eq!(node.id, index + 1);
             assert!(node.stats.keys().all(|key| tree.stats.contains_key(key)), "{}", node.name);
-            assert!(node.at[0].hypot(node.at[1]) < REACH[usize::from(node.skill.is_some())]);
+            assert!(node.at[0].hypot(node.at[1]) < REACH[usize::from(node.id > 56)]);
             assert!(node.gate < tree.gates.len());
             assert!(!tree.path(&everything, node.id).is_empty(), "{} can't be reached", node.name);
-            for &near in node.near.iter().filter(|&&near| near != 0 && node.skill.is_some()) {
+            for &near in node.near.iter().filter(|&&near| near != 0 && node.id > 56) {
                 assert!(tree.node(near).unwrap().near.contains(&node.id), "{} and {near}", node.name);
             }
             for other in &tree.nodes[..index] {
@@ -1392,6 +1451,23 @@ mod tests {
         // For the other classes it's a node like the others.
         state.line = 1;
         assert_eq!(tree.plan(&state, 49, 0).unwrap().cost, 8);
+    }
+
+    #[test]
+    fn a_trade_hangs_on_its_skill() {
+        let tree = Tree::load();
+        let (trade, host) = (id_of(&tree, "Reckless Edge"), id_of(&tree, "Twohand Quicken"));
+        let mut state = State { gates: 127, line: 2, free: 100, ..State::default() };
+        state.levels[host] = 1;
+        let plan = tree.plan(&state, trade, 0).unwrap();
+        assert_eq!((plan.cost, plan.command()), (2, format!("@tree add {trade}")));
+        state.levels[trade] = 1;
+        assert_eq!((tree.plan(&state, trade, 0), tree.used(&state)), (Err(Refusal::Taken), 3));
+        for node in tree.nodes.iter().filter(|node| node.kind == Kind::Trade) {
+            assert_eq!(node.near.len(), 1, "{} is on the way to something", node.name);
+        }
+        state.gates = 1;
+        assert_eq!(tree.plan(&state, id_of(&tree, "Stone Skin"), 0), Err(Refusal::Gate(3)));
     }
 
     #[test]
