@@ -520,7 +520,7 @@ pub struct Window {
     picture: Option<(Drawn, Texture)>,
     /// The panel's cards and buttons, and how wide its big number is.
     panel: Option<(DrawnPanel, Texture, f32)>,
-    /// The night sky behind the tree, in the picture's size.
+    /// What is behind the tree (`backdrop`), in the picture's size.
     sky: Option<RgbaImage>,
     /// The skills' icons, for the tree last shown.
     icons: HashMap<u16, RgbaImage>,
@@ -581,6 +581,7 @@ impl Window {
             self.looked = 0;
             self.tree = Tree::of(state.line);
             self.icons.clear();
+            self.sky = None;
         }
         self.state = Some(state);
     }
@@ -838,7 +839,11 @@ impl Window {
             hover: hit.and_then(|hit| if let Hit::Node(id) | Hit::Choice(id, _) = hit { Some(id) } else { None }),
         };
         if self.picture.as_ref().is_none_or(|(last, _)| *last != drawn) {
-            let sky = self.sky.take().filter(|sky| [sky.width(), sky.height()] == drawn.size).unwrap_or_else(|| night(drawn.size, screen_scale()));
+            let sky = self
+                .sky
+                .take()
+                .filter(|sky| [sky.width(), sky.height()] == drawn.size)
+                .unwrap_or_else(|| backdrop(drawn.state.map_or(0, |state| state.line), drawn.size, screen_scale()));
             let picture = gpu.texture(&self.rasterize(&drawn, sky.clone(), font), false);
             self.sky = Some(sky);
             self.picture = Some((drawn, picture));
@@ -1867,6 +1872,29 @@ fn cloud([x, y]: [f32; 2], size: f32, seed: i32) -> f32 {
     sum
 }
 
+/// What is behind a class line's tree: its own painting, or the night sky.
+fn backdrop(line: u8, size: [u32; 2], scale: f32) -> RgbaImage {
+    painting(line).and_then(|file| image::load_from_memory(file).ok()).map_or_else(|| night(size, scale), |picture| spread(&picture, size))
+}
+
+/// The class lines' paintings: square, dark in the middle, their motifs in the corners the wheel leaves free.
+fn painting(line: u8) -> Option<&'static [u8]> {
+    match line {
+        22 => Some(include_bytes!("../../assets/passive_tree/druid.jpg")),
+        _ => None,
+    }
+}
+
+/// A square picture over a canvas: as high (or as wide) as the shorter side, its corners in the canvas's corners and its
+/// plain middle drawn out between them.
+fn spread(picture: &image::DynamicImage, [width, height]: [u32; 2]) -> RgbaImage {
+    let side = width.min(height);
+    let picture = picture.resize_exact(side, side, image::imageops::FilterType::CatmullRom).to_rgba8();
+    let half = side / 2;
+    let from = |at: u32, length: u32| if at < half { at } else { half.max((at + side).saturating_sub(length)) };
+    RgbaImage::from_fn(width, height, |x, y| *picture.get_pixel(from(x, width), from(y, height)))
+}
+
 /// The night sky behind the tree: clouds, stars, darker to the edges.
 fn night([width, height]: [u32; 2], scale: f32) -> RgbaImage {
     let mut image = RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 255]));
@@ -1915,6 +1943,24 @@ mod tests {
         window.show();
         window.fit();
         window
+    }
+
+    #[test]
+    fn a_painting_keeps_its_corners() {
+        for line in &FILE.lines {
+            if let Some(file) = painting(line.number) {
+                let picture = image::load_from_memory(file).unwrap();
+                assert_eq!(picture.width(), picture.height(), "line {}", line.number);
+            }
+        }
+        // Red, green, blue and white corners: still there on a wide, a high and a square canvas.
+        let colors = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255; 4]].map(Rgba);
+        let picture = image::DynamicImage::from(RgbaImage::from_fn(40, 40, |x, y| colors[(x / 20 + y / 20 * 2) as usize]));
+        for [width, height] in [[90, 40], [40, 75], [61, 61]] {
+            let canvas = spread(&picture, [width, height]);
+            assert_eq!(canvas.dimensions(), (width, height));
+            assert_eq!([(0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)].map(|(x, y)| *canvas.get_pixel(x, y)), colors);
+        }
     }
 
     /// Close enough to node `id` for its choices.

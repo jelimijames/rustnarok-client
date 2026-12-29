@@ -42,3 +42,7 @@ licenses.
 Thank you to the people behind roBrowser and its continuation, roBrowser Legacy (https://github.com/MrAntares/roBrowserLegacy):
 an open-source Ragnarok Online client that is a valuable reference for how the game's files and client behave. It is
 licensed under the GPL-3.0, and no code from it is in this repository.
+
+## assets/passive_tree — paintings behind the passive tree
+
+Made for this project with an AI image model (OpenAI's, through the Codex CLI), from written descriptions; no game artwork went into them.
