@@ -14,7 +14,7 @@
    ],
    [
     "Gale Edge",
-    "Wind Cutter, Sonic Wave แรงขึ้น 20%"
+    "Wind Cutter, Sonic Wave, Ignition Break แรงขึ้น 20%"
    ],
    [
     "Storm Heart",
@@ -64,7 +64,7 @@
  {
   "name": "Dragonlord",
   "th": "จ้าวมังกร",
-  "skills": "ลมหายใจมังกรและ HP: Dragon Breath, Ignition Break, Dragonic Breath",
+  "skills": "ลมหายใจมังกรและ HP: Dragon Breath, Dragonic Breath, Dragonic Aura",
   "notables": [
    [
     "Ancient Breath",
@@ -72,7 +72,7 @@
    ],
    [
     "Ember Core",
-    "Ignition Break, Magnum Break แรงขึ้น 20%"
+    "ดาเมจไกล +12%"
    ],
    [
     "Dragon Heart",
