@@ -228,11 +228,16 @@ impl Shown {
 /// A random option's text: its template (`NameTable_VAR`) with the value for `%d`; None for an id with no text.
 pub fn option_text(texts: &HashMap<u16, String>, option: &ItemOption) -> Option<String> {
     let template = texts.get(&option.id)?;
-    if rustnarok_client::lua::SEAL_OPTIONS.contains(&option.id) {
-        let skill = u16::try_from(option.value).ok().and_then(|id| texts.get(&(id + rustnarok_client::lua::OPTION_SKILL_NAMES)));
-        return Some(rustnarok_client::messages::fill(template, &[&skill.map_or("?", String::as_str), &option.param]));
+    let skill = |id: u16| texts.get(&(id.saturating_add(rustnarok_client::lua::OPTION_SKILL_NAMES))).map_or("?", String::as_str);
+    if rustnarok_client::lua::names_skill(option.id) {
+        return Some(rustnarok_client::messages::fill(template, &[&u16::try_from(option.value).map_or("?", skill), &option.param]));
     }
-    if rustnarok_client::lua::TENTHS_OPTIONS.contains(&option.id) {
+    if option.id == rustnarok_client::lua::ECHO_OPTION {
+        let echo = u16::try_from(option.value).ok().and_then(|value| rustnarok_client::lua::echo_skills(value, option.param));
+        let (used, follows, chance) = echo.unwrap_or_default();
+        return Some(rustnarok_client::messages::fill(template, &[&skill(used), &skill(follows), &chance]));
+    }
+    if rustnarok_client::lua::counts_tenths(option.id) {
         return Some(rustnarok_client::messages::fill(template, &[&format!("{:.1}", f32::from(option.value) / 10.0)]));
     }
     Some(rustnarok_client::messages::fill(template, &[&option.value]))
@@ -962,6 +967,12 @@ mod tests {
         let sealed = |value| option_text(&seal, &ItemOption { id: 300, value, param: 9 });
         assert_eq!(sealed(62).as_deref(), Some("Bowling Bash Damage +9%"));
         assert_eq!(sealed(63).as_deref(), Some("? Damage +9%"));
+        // A memory's echo: Bash, then Pierce (the 17th of the list); and two from its far end, where the chance's number helps out.
+        let names = [(323, "%s, %s (%d%%)"), (20_005, "Bash"), (20_056, "Pierce"), (26_605, "Gravity Hole")];
+        let echo = HashMap::from(names.map(|(id, name)| (id, name.to_owned())));
+        let echoed = |value, param| option_text(&echo, &ItemOption { id: 323, value, param });
+        assert_eq!(echoed(16, 5).as_deref(), Some("Bash, Pierce (5%)"));
+        assert_eq!(echoed(i16::try_from((478 * 512 + 478) % 32_768).unwrap(), 7 * 16 + 15).as_deref(), Some("Gravity Hole, Gravity Hole (15%)"));
         // The rows: an identified item's options that have a text.
         let mut shown = shown(2101, net::ITEM_ARMOR, [0; 4]);
         shown.options = vec![option(3, 1), option(99, 2), option(10, 3)];

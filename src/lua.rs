@@ -1272,9 +1272,9 @@ pub fn random_options(grf: &Grf) -> io::Result<HashMap<u16, String>> {
     Ok(texts)
 }
 
-/// The options this server adds to the game's own (db/import/item_randomopt_db.yml). Those of `SEAL_OPTIONS` have a
-/// skill ID as their value and the number in the parameter: `%s` is the skill's name.
-const OWN_OPTIONS: [(u16, &str); 8] = [
+/// The options this server adds to the game's own (db/import/item_randomopt_db.yml); `%s` is a skill's name or a number
+/// in tenths.
+const OWN_OPTIONS: [(u16, &str); 26] = [
     (300, "%s Damage +%d%%"),
     (301, "%s Cooldown -%d%%"),
     (302, "%s SP Cost -%d%%"),
@@ -1283,10 +1283,46 @@ const OWN_OPTIONS: [(u16, &str); 8] = [
     (310, "Memory: 5%% on hit, HP +%s%%"),
     (311, "Memory: 5%% on hit, SP +%s%%"),
     (312, "Memory: on kill, HP/SP +%s%%"),
+    (313, "Memory: 3%% on hit, ATK +%d%% for 5 s"),
+    (314, "Memory: no size penalty, ATK +%d%%"),
+    (315, "Memory: 5%% on critical, crit damage +%d%% for 5 s"),
+    (316, "Memory: 3%% on magic hit, MATK +%d%% for 5 s"),
+    (317, "Memory: uninterrupted casts, MATK +%d%%"),
+    (318, "Memory: 5%% on magic hit, ignores %d%% MDEF for 5 s"),
+    (319, "Memory: when struck, %s (%d%%)"),
+    (320, "Memory: struck below 30%% HP, damage taken -%d%% for 5 s"),
+    (321, "Memory: on kill, a shield of %d%% Max HP"),
+    (322, "Memory: on plain attacks, %s (%d%%)"),
+    (323, "Memory: after %s, %s (%d%%)"),
+    (324, "Memory: ATK +%d per 10 STR+AGI+DEX"),
+    (325, "Memory: MATK +%d per 10 INT+DEX"),
+    (326, "Memory: ATK/MATK +%s%% per garment refine"),
+    (327, "Memory: EXP from monsters +%d%%"),
+    (328, "Memory: drop rate +%d%%"),
+    (329, "Memory: Ymir's remains drop +%d%% more often"),
+    (330, "Memory: movement speed +%d%%, Greed"),
 ];
-/// The memories whose value counts tenths: `%s` is the number with one decimal.
-pub const TENTHS_OPTIONS: std::ops::RangeInclusive<u16> = 310..=312;
-pub const SEAL_OPTIONS: std::ops::RangeInclusive<u16> = 300..=302;
+
+/// Whether an option's value counts tenths: `%s` is then the number with one decimal.
+pub fn counts_tenths(option: u16) -> bool {
+    matches!(option, 310..=312 | 326)
+}
+
+/// Whether an option's value is a skill and its parameter the number (class seals; two of the memories).
+pub fn names_skill(option: u16) -> bool {
+    matches!(option, 300..=302 | 319 | 322)
+}
+
+/// The memory that lets one skill follow another. Its two numbers pack both skills, as places in the list the server
+/// numbers them by (dev/tools/memory_data.py), and the chance.
+pub const ECHO_OPTION: u16 = 323;
+
+/// The skill used, the one that follows, and the chance in percent.
+pub fn echo_skills(value: u16, param: u8) -> Option<(u16, u16, u8)> {
+    let code = usize::from(value) + usize::from(param / 16) * 32_768;
+    let skill = |place: usize| include_str!("echo_skills.txt").lines().nth(place)?.split(' ').next()?.parse().ok();
+    Some((skill(code / 512)?, skill(code % 512)?, param % 16))
+}
 /// In the option texts, a skill's name is under its ID plus this (option IDs end far below).
 pub const OPTION_SKILL_NAMES: u16 = 20_000;
 
