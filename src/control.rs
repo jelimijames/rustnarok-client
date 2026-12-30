@@ -1482,6 +1482,12 @@ fn game_state(app: &App, game: &Game) -> Value {
                 .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
         .chain(game.passive_tree.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
+        .chain(
+            game.helper_window
+                .button_boxes(&game.helper.settings, game.helper.mode, &app.font)
+                .into_iter()
+                .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
+        )
         .chain(game.memorial.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(
             game.emotion_list.iter().flat_map(crate::emotion_list::List::button_boxes).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
@@ -2589,6 +2595,8 @@ fn game_state(app: &App, game: &Game) -> Value {
         "zoom": game.passive_tree.zoom(),
         "center": game.passive_tree.center(),
     })));
+    state["helper"] = json!({"mode": game.helper.mode, "doing": game.helper.doing(), "kills": game.helper.kills, "target": game.helper.brain.target,
+        "settings": game.helper.settings});
     // The new-quest icon up, and the progress banners showing.
     state["quest_icon"] = json!(game.quest_icon);
     state["quest_banners"] = json!(game.banners.texts());
@@ -2844,6 +2852,7 @@ const FIELD_GRADES: &[(&str, Grade)] = {
         ("talkie", Test),
         ("talks", Fair),
         ("targets", Assist),
+        ("helper", Fair),
         ("tint", Fair),
         ("title", Fair),
         ("top_rank_auras", Test),

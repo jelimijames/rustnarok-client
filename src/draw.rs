@@ -371,6 +371,8 @@ impl App {
         let message = |id: usize| messages.get(id).map_or("", String::as_str);
         let on_tree = game.passive_tree.frame.open && game.top_at(pointer.0, assets.message.size) == Some(Top::Esc(W::PassiveTree));
         game.passive_tree.prepare(gpu, (grf, skill_info), font, pointer.0, on_tree);
+        game.helper_sheet();
+        game.helper_window.prepare((gpu, grf), &game.helper.settings, skill_info, items);
 
         // The map's moving RSM 2 models, posed for now.
         game.world.animate(gpu, now);
@@ -2661,6 +2663,14 @@ impl App {
         if game.cashshop_button().is_some() {
             cashshop::draw_button(shop_layer.window_of(Top::CashShopButton), &assets.cashshop);
         }
+        game.helper_window.draw_quick(
+            shop_layer.window_of(Top::HelperButton),
+            &assets.chrome,
+            font,
+            game.helper.mode,
+            (game.helper.doing(), &game.helper.tally()),
+            pointer.0,
+        );
         roulette::draw_icon(shop_layer.window_of(Top::RouletteIcon), &mut tooltip, &assets.chrome, &assets.roulette, font, messages, pointer.0);
         if let Some(window) = &game.gold_pc {
             window.draw(shop_layer.window_of(Top::GoldPc), &mut tooltip, &assets.chrome, &assets.gold_pc, font, messages, pointer.0, control::now());
@@ -2950,6 +2960,9 @@ impl App {
         }
         if game.passive_tree.frame.open {
             game.passive_tree.draw(shop_layer.esc(W::PassiveTree), &mut tooltip, &assets.chrome, font, pointer.0, on_tree);
+        }
+        if game.helper_window.frame.open {
+            game.helper_window.draw(shop_layer.esc(W::Helper), &assets.chrome, font, &game.helper.settings, game.helper.mode, pointer.0);
         }
         // The battleground queue, and its question: applying, leaving, or entering with the time left.
         if game.queue_window.frame.open {

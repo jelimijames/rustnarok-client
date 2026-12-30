@@ -295,6 +295,7 @@ impl App {
                 let minimap_map = map_key(&map);
                 let (ambient, diffuse) = world.light_rgb();
                 let scene = world::SceneLight::load(ambient, diffuse);
+                let helper = crate::helper::Helper::new(&me.name);
                 self.scene = Scene::Game(Box::new(Game {
                     saved_places: String::new(),
                     session,
@@ -602,6 +603,8 @@ impl App {
                     battle: battleground::Battle::default(),
                     queue_window: battle_queue::QueueWindow::default(),
                     passive_tree: passive_tree::Window::default(),
+                    helper,
+                    helper_window: helper_window::Window::default(),
                     memorial: memorial::Window::default(),
                     memorial_asked: false,
                     storage_log: None,
@@ -1446,6 +1449,7 @@ impl App {
                 // vanish, and some servers still answer it (Class4-RO). `Game::choose` frees the player after.
                 // Its name is asked again when it next comes into view.
                 game.unit_names.forget(id);
+                game.helper.gone(id, reason == 1);
                 if id != game.account_id {
                     game.spirits.remove(&Some(id));
                     game.shadow_scars.remove(&id);
@@ -1746,6 +1750,7 @@ impl App {
             }
             MapEvent::Act(act) => {
                 crate::autohunt::hit(game, &act, None);
+                crate::helper::hit(game, &act);
                 // A landed hit sparks on whatever it hit, each hit as it lands.
                 let attacker_job = if act.source == game.account_id { Some(game.player.job) } else { game.units.get(&act.source).map(|actor| actor.job) };
                 let sparks = attack_sparks(act.damage, act.kind, attacker_job.is_some_and(|job| TAEKWON_LINE.contains(&job)));
@@ -1821,6 +1826,7 @@ impl App {
                 }
             }
             MapEvent::PickedUp { result, item } => {
+                game.helper.picked(result, &game.pickups_asked);
                 game.pickups_asked.clear();
                 let message = |id: usize| self.messages.get(id).cloned().unwrap_or_default();
                 let held = game.inventory.get(item.index).map_or(0, |held| held.amount);
@@ -3738,6 +3744,7 @@ impl App {
             MapEvent::SkillHit { skill, level, act } => {
                 // A monster's skill on the player counts as its hit for the auto hunt, like a normal attack.
                 crate::autohunt::hit(game, &act, Some(skill));
+                crate::helper::hit(game, &act);
                 game.casts.remove(&(act.source != game.account_id).then_some(act.source));
                 let me = game.account_id;
                 // Damage from a skill's unit on the ground (Storm Gust, Thunderstorm, Lord of Vermilion, Meteor Storm,
@@ -4184,6 +4191,7 @@ impl App {
             // Why the server refused a skill, in red. The cast bar and the cast square stay.
             MapEvent::SkillFailed { skill, detail, item, cause, .. } => {
                 crate::autohunt::refused(skill, cause);
+                game.helper.refused(skill);
                 let skill_name = self.skill_info.get(&skill).map_or_else(|| skill.to_string(), |info| info.name.clone());
                 let item_name = self.items.get(&item).map_or_else(|| item.to_string(), |info| info.name(true).to_owned());
                 for (id, fill) in skills::refusal_lines(skill, detail, cause, game.skill_fail) {

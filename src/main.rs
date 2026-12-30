@@ -69,6 +69,7 @@ mod events;
 mod game;
 use game::Top;
 mod head_marks;
+mod helper;
 mod input;
 mod mcp;
 mod memory_look;
@@ -1640,6 +1641,9 @@ struct Game {
     /// The battleground queue's window, the battleground queued for (and how many wait), and its question up.
     queue_window: battle_queue::QueueWindow,
     passive_tree: passive_tree::Window,
+    /// The hunting helper, and its window.
+    helper: helper::Helper,
+    helper_window: helper_window::Window,
     /// The memorial dungeon, and whether Destroy is asking yes or no.
     memorial: memorial::Window,
     memorial_asked: bool,
@@ -5715,6 +5719,7 @@ impl ApplicationHandler<NetEvent> for App {
                 game.attack_step(now);
                 game.pending_step(now);
                 game.queued_dialog_press(now);
+                helper::step(game, now, &self.messages);
                 // The walk cell goes with a change of the player's own motion.
                 let action = game.player.animation(control::now()).0;
                 if clears_walk_cell(game.player_motion, action) {
@@ -5756,7 +5761,10 @@ impl ApplicationHandler<NetEvent> for App {
                     if let (Some(cell), Some(act)) = (cell, held_try(ctrl, shift, game.player.sitting, game.room.is_some(), cell.is_some())) {
                         game.last_walk_try = Some(whole_ms(now));
                         match act {
-                            GroundAct::Walk => drop(game.walk_toward(cell, now)),
+                            GroundAct::Walk => {
+                                helper::player_walked(game);
+                                game.walk_toward(cell, now);
+                            }
                             GroundAct::Turn => game.turn_to(cell),
                             GroundAct::Nothing => {}
                         }

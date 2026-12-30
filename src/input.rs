@@ -24,6 +24,7 @@ impl App {
             game.pet_window.typing = false;
             game.homunculus_window.typing = false;
             game.quest_window.typing = false;
+            game.helper_window.stop_typing();
             if let Some(trade) = &mut game.trade {
                 trade.typing = false;
             }
@@ -839,6 +840,24 @@ impl App {
                     let _ = game.session.chat(&game.me.name, &command);
                 }
             }
+            // The hunting helper's window, its button and the strip under it.
+            Scene::Game(game) if on(Esc(W::Helper)) => {
+                let asks = game.helper_window.click(cursor, &mut game.helper.settings, game.helper.mode, &self.font);
+                match asks {
+                    helper_window::Asks::Nothing => {}
+                    helper_window::Asks::Save => helper::changed(game),
+                    helper_window::Asks::Start(mode) => helper::set_mode(game, mode, ""),
+                }
+            }
+            Scene::Game(game) if on(Top::HelperButton) => match helper_window::quick(game.helper.mode, cursor) {
+                Some(helper_window::Quick::Open) => {
+                    game.helper_window.toggle();
+                    escape::touch(&mut game.esc_order, W::Helper);
+                }
+                Some(helper_window::Quick::WalkAgain) => helper::set_mode(game, helper::Mode::Full, ""),
+                Some(helper_window::Quick::Stop) => helper::set_mode(game, helper::Mode::Off, ""),
+                _ => {}
+            },
             // The queue window: a battleground picked, applying, cancelling.
             Scene::Game(game) if on(Esc(W::BattleQueue)) && game.queue_window.hit(cursor, &self.battlegrounds, game.queued.is_some()).is_some() => {
                 match game.queue_window.hit(cursor, &self.battlegrounds, game.queued.is_some()) {
@@ -2704,6 +2723,8 @@ impl App {
                 self.assets.as_ref().is_some_and(|assets| game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::GameSettings)));
             let on_tree =
                 self.assets.as_ref().is_some_and(|assets| game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::PassiveTree)));
+            let on_helper =
+                self.assets.as_ref().is_some_and(|assets| game.top_at(self.cursor, assets.message.size) == Some(Top::Esc(escape::WindowId::Helper)));
             match game.window_at(self.cursor) {
                 // Aiming, the wheel picks the level (up raises it), wherever the pointer is.
                 _ if game.targeting.is_some() => {
@@ -2716,6 +2737,7 @@ impl App {
                     game.chat.settings.as_mut().unwrap().scroll(rows)
                 }
                 _ if on_tree => _ = game.passive_tree.wheel(self.cursor, rows),
+                _ if on_helper => game.helper_window.wheel(rows, &game.helper.settings, &self.font),
                 // Three rows a notch, as the chat's.
                 _ if game.talks.wheel(self.cursor, rows * 3, &self.font) => {}
                 // Over Game Settings' open skin list, or its Extras page when that has more rows than it shows, the wheel
@@ -3215,7 +3237,10 @@ impl App {
             WorldClick::Warp | WorldClick::Ground => {
                 let cell = game.ground_cell(cursor);
                 match (cell, ground_press(ctrl, shift, game.player.sitting, in_room, self.right_down, cell.is_some())) {
-                    (Some(cell), GroundAct::Walk) => drop(game.walk_toward(cell, now)),
+                    (Some(cell), GroundAct::Walk) => {
+                        helper::player_walked(game);
+                        game.walk_toward(cell, now);
+                    }
                     (Some(cell), GroundAct::Turn) => game.turn_to(cell),
                     _ => {}
                 }
@@ -4752,6 +4777,12 @@ impl App {
                     _ => window.type_text(event.text.as_deref().unwrap_or_default()),
                 }
             }
+            // The hunting helper's search box: Enter and Esc leave it.
+            Scene::Game(game) if game.helper_window.typing() => match key {
+                Key::Named(NamedKey::Enter | NamedKey::Escape) => game.helper_window.stop_typing(),
+                Key::Named(NamedKey::Backspace) => game.helper_window.type_text(None),
+                _ => game.helper_window.type_text(event.text.as_deref()),
+            },
             // The navigation window's search box: Enter searches, Esc leaves it.
             Scene::Game(game) if game.navi_window.as_ref().is_some_and(|window| window.typing) => {
                 let window = game.navi_window.as_mut().unwrap();

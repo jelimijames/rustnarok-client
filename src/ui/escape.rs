@@ -144,6 +144,8 @@ pub enum WindowId {
     Memorial,
     /// The passive tree.
     PassiveTree,
+    /// The hunting helper's window.
+    Helper,
     /// Destroy asks yes or no in the message box.
     MemorialAsked,
     /// A package box's set pick.
@@ -264,6 +266,7 @@ impl WindowId {
         Self::BattleQueue,
         Self::Memorial,
         Self::PassiveTree,
+        Self::Helper,
         Self::MemorialAsked,
         Self::PackagePick,
         Self::PackageAsked,
@@ -370,6 +373,7 @@ impl WindowId {
             Self::AwayMessage => "AwayMessage",
             Self::Memorial => "Memorial",
             Self::PassiveTree => "PassiveTree",
+            Self::Helper => "Helper",
             Self::MemorialAsked => "MemorialAsked",
             Self::PackagePick => "PackagePick",
             Self::PackageAsked => "PackageAsked",

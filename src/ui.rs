@@ -31,6 +31,7 @@ pub(crate) mod goldpc;
 pub(crate) mod grade;
 pub(crate) mod guild;
 pub(crate) mod guild_companion;
+pub(crate) mod helper_window;
 pub(crate) mod homunculus;
 pub(crate) mod hotkeys;
 pub(crate) mod inventory;

@@ -92,6 +92,8 @@ pub(crate) enum Top {
     GoldPc,
     /// The cash shop button.
     CashShopButton,
+    /// The hunting helper's button and the strip under it.
+    HelperButton,
     ConfirmDeal,
     MakingMaterial,
     ItemMerge,
@@ -509,6 +511,11 @@ impl Game {
                 AttackSend::Wait => {}
             }
         } else {
+            // The helper hits from where the player stands.
+            if self.helper.stays(Some(attack.target), None) {
+                self.attack = None;
+                return;
+            }
             let cell = world::chase_cell(gat, from, aim, range);
             let gap = if attack.fast { CHASE_GAP_MS } else { ATTACK_GAP_MS };
             let asked = if attack.ground {
@@ -832,6 +839,10 @@ impl Game {
                     self.send_skill(id, level, target);
                     return;
                 }
+                if self.helper.stays(None, Some((id, target))) {
+                    self.pending = None;
+                    return;
+                }
                 let cell = world::chase_cell(gat, from, aim, range as i32);
                 if self.walk_cell != Some(cell) {
                     self.walk_cell = Some(cell);
@@ -903,6 +914,7 @@ impl Game {
             self.storage_log.as_ref().is_some_and(|log| log.covers(cursor)).then_some(Top::GuildStorageLog),
             self.cart_choice.as_ref().is_some_and(|choice| choice.hit(cursor).is_some()).then_some(Top::CartChoice),
             esc(PassiveTree, self.passive_tree.hit(cursor).is_some()),
+            esc(Helper, self.helper_window.covers(cursor)),
             esc(Memorial, self.memorial.frame.open && self.memorial.hit(cursor).is_some()),
             esc(PackagePick, self.package_pick.as_ref().is_some_and(|pick| pick.hit(cursor).is_some())),
             esc(FriendAsked, asked(self.friend_asked.is_some())),
@@ -940,6 +952,7 @@ impl Game {
             esc(MonsterInfo, self.monster_window.as_ref().is_some_and(|window| window.hit(cursor).is_some())),
             roulette::icon_hit(cursor).then_some(Top::RouletteIcon),
             self.cashshop_button_at(cursor).then_some(Top::CashShopButton),
+            helper_window::quick(self.helper.mode, cursor).map(|_| Top::HelperButton),
             self.gold_pc.as_ref().is_some_and(|window| window.covers(cursor)).then_some(Top::GoldPc),
             esc(Achievements, self.achievement_window.covers(cursor)),
             esc(Quests, self.quest_window.covers(cursor)),
@@ -3471,6 +3484,7 @@ impl Game {
             || self.vend_setup.as_ref().is_some_and(vend::Setup::typing)
             || self.buying_setup.as_ref().is_some_and(|setup| setup.focus.is_some())
             || self.mail.typing()
+            || self.helper_window.typing()
             || self.macro_window.as_ref().is_some_and(|window| window.editing.is_some())
             || self.room_make.is_some()
             || self.room_password.is_some()
@@ -3497,6 +3511,7 @@ impl Game {
     pub(crate) fn toggle_passive_tree(&mut self) {
         if self.passive_tree.frame.open {
             self.passive_tree.close();
+            self.helper_window.close();
         } else {
             self.passive_tree.show();
             let _ = self.session.chat(&self.me.name, "@tree ui");
@@ -4179,7 +4194,7 @@ impl Game {
         let (info, hotkeys, inventory, equipment) = (self.basic_info.height(), self.hotkeys.height(), self.inventory.height(), self.equipment.height());
         let (skills, storage, party, guild) = (self.skill_window.height(), self.storage.height(), self.party_window.height(), self.guild_window.height());
         let (clan, cart, memorial, say) = (self.clan_window.height(), self.cart.height(), self.memorial.height(), self.say.size()[1]);
-        let (search, tree) = (self.storage.search_window.height(), self.passive_tree.height());
+        let (search, tree, helper) = (self.storage.search_window.height(), self.passive_tree.height(), self.helper_window.height());
         let owners =
             [self.guild.is_some(), self.clan.is_some(), self.cart.cart.is_some(), self.pet.is_some(), self.mercenary.is_some(), self.homunculus.is_some()];
         let details = self.quest_window.frame.open && self.quest_window.picked.is_some();
@@ -4211,6 +4226,7 @@ impl Game {
             own(&mut self.memorial.frame, memorial),
             own(&mut self.deal_frame, shop::DEAL_SIZE[1]),
             title(&mut self.passive_tree.frame, tree, Top::Esc(PassiveTree)),
+            title(&mut self.helper_window.frame, helper, Top::Esc(Helper)),
             title(&mut self.queue_window.frame, battle_queue::HEIGHT, Top::Esc(BattleQueue)),
         ];
         // Another player's equipment, a member too, ahead of the other windows that come and go (`chained` keeps
@@ -4567,6 +4583,7 @@ impl Game {
             PartyBooking => self.booking.is_some(),
             BattleQueue => self.queue_window.frame.open,
             PassiveTree => self.passive_tree.frame.open,
+            Helper => self.helper_window.frame.open,
             Memorial => self.memorial.frame.open,
             MemorialAsked => self.memorial_asked,
             PackagePick => self.package_pick.is_some(),
@@ -4920,6 +4937,7 @@ impl Game {
             PartyBooking => self.booking = None,
             BattleQueue => self.queue_window.frame.open = false,
             PassiveTree => self.passive_tree.close(),
+            Helper => self.helper_window.close(),
             Memorial => {
                 self.memorial.frame.open = false;
                 self.memorial_asked = false;
@@ -5798,6 +5816,7 @@ mod tests {
         ("guild", 1, 0),
         // The companion, its tip and its create window keep their places by each other.
         ("guild_companion", 0, 3),
+        ("helper_window", 1, 0),
         // The skill list's height is its rows'.
         ("homunculus", 1, 1),
         ("hotkeys", 2, 0),

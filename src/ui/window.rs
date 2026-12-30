@@ -96,16 +96,23 @@ impl Chrome {
     /// last one against the right cap), and the label in the middle. `look`: 0 normal, 1 under the pointer, 2 held
     /// down (the label a pixel down and right, over white), 3 switched off (grey over a lighter grey).
     pub fn draw_text_button<'a>(&'a self, layer: &mut Layer<'a>, font: &Font, corner: [f32; 2], width: f32, label: &str, look: usize) {
+        let height = self.text_buttons[look][0].size[1];
+        self.draw_tall_button(layer, font, corner, [width, height], label, look);
+    }
+
+    /// The same button drawn as high as asked, for fingers.
+    pub fn draw_tall_button<'a>(&'a self, layer: &mut Layer<'a>, font: &Font, corner: [f32; 2], [width, height]: [f32; 2], label: &str, look: usize) {
         let [left, middle, right] = &self.text_buttons[look];
         let piece = left.size[0];
+        let size = [piece, height];
         let mut x = piece;
         while x < width - piece {
-            layer.sprites.push((middle, offset(corner, [x.min(width - 2.0 * piece), 0.0]), middle.size));
+            layer.sprites.push((middle, offset(corner, [x.min(width - 2.0 * piece), 0.0]), size));
             x += piece;
         }
-        layer.sprites.push((left, corner, left.size));
-        layer.sprites.push((right, offset(corner, [width - piece, 0.0]), right.size));
-        let at = offset(corner, [((width - font.width(label)) / 2.0).trunc(), ((left.size[1] - font.line_height()) / 2.0).trunc()]);
+        layer.sprites.push((left, corner, size));
+        layer.sprites.push((right, offset(corner, [width - piece, 0.0]), size));
+        let at = offset(corner, [((width - font.width(label)) / 2.0).trunc(), ((height - font.line_height()) / 2.0).trunc()]);
         // The text and what lies a pixel off it: under it, or (held down, switched off) it over the lighter one.
         let (under, over): ([u8; 3], [u8; 3]) = [([0xD7; 3], [0; 3]), ([0x96, 0xA7, 0xC7], [0; 3]), ([0; 3], [0xFF; 3]), ([0x6F; 3], [0xE2; 3])][look];
         let (first, second) = if look < 2 { (under, over) } else { (over, under) };
