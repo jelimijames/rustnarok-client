@@ -24,6 +24,11 @@
 <canvas id="game" tabindex="0"></canvas>
 <input id="keys" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-hidden="true" tabindex="-1">
 <div id="cover" role="status"><b>Ragnarok</b><div id="bar"><i></i></div><span id="step">กำลังเปิดเกม</span></div>
+<script>
+  // Before the client's script looks for it: every sound output it makes, to wake at the first touch.
+  window.roContexts = [];
+  if (window.AudioContext) window.AudioContext = class extends AudioContext { constructor(...given) { super(...given); roContexts.push(this); } };
+</script>
 <script type="module" src="host.js"></script>
 </body>
 </html>

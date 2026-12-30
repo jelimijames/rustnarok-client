@@ -280,6 +280,24 @@ System and BGM folders). Started from Finder, it works in its own folder.
 `data.grf`, `data`, `System`, `SystemEN` and `BGM` are gitignored. In development they are symlinks to wherever the
 files live.
 
+### In a browser
+
+The same client runs in a browser, on a computer or a phone, against the same server:
+
+```sh
+rustup target add wasm32-unknown-unknown   # in this folder: the toolchain is its own
+bash tools/web.sh                          # the page, into target/web (its first lines say what it needs)
+cargo run --release --bin rustnarok-web -- --data <client folder>
+```
+
+Then open <http://127.0.0.1:8088/>. `rustnarok-web` hands out the game's data a file at a time and passes the page's
+WebSockets on to the login, char and map servers (`--server`). It answers this machine only; `--listen 0.0.0.0:8088` lets
+the whole network in, a phone on the same Wi-Fi among it. The page draws with WebGPU, or WebGL 2 where there's none
+(a phone over plain http); `?gl` at the end of the address asks for WebGL. A finger on the page turns Touch controls on.
+
+Not in a browser yet: party booking and guild emblems from the web server, sending an emblem, saving screenshots, the
+control socket and MCP server (`roCommand({cmd: "state"})` in the page's console does what the socket does).
+
 ## 🏰 Server
 
 As the official client does, it reads the server list from `data/clientinfo.xml` (else `sclientinfo.xml`) in the

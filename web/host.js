@@ -65,11 +65,7 @@ async function bundle(name, seen) {
 const song = new Audio();
 song.loop = true;
 let playing = "";
-const contexts = [];
-if (window.AudioContext) {
-  const Plain = window.AudioContext;
-  window.AudioContext = class extends Plain { constructor(...given) { super(...given); contexts.push(this); } };
-}
+const contexts = window.roContexts; // index.html's
 const wake = () => {
   for (const context of contexts) if (context.state === "suspended") context.resume();
   if (playing && song.paused) song.play().catch(() => {});
@@ -184,6 +180,8 @@ window.ro = {
     };
   },
 };
+// What plays, for a test.
+window.roSound = () => ({ song: song.currentSrc, paused: song.paused, at: song.currentTime, volume: song.volume, contexts: contexts.map((context) => context.state) });
 // Drives the client from the page's console or a test, with the control socket's commands (src/control.rs).
 window.roCommand = async (order) => {
   command(typeof order === "string" ? order : JSON.stringify(order));
