@@ -2,7 +2,7 @@
 //! them the chat lines it also shows (an administrator's whisper); three of each at most, each for 20 seconds.
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::text::Font;
 

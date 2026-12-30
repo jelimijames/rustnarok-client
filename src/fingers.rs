@@ -1,6 +1,6 @@
 //! Fingers on the screen (`ui::touch`): the ones on the controls, and the others, which are the mouse.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use winit::event::{ElementState, TouchPhase};
 use winit::event_loop::ActiveEventLoop;

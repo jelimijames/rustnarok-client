@@ -3,7 +3,7 @@
 //! Undead's (EF_TURNUNDEAD 82), a disc collapsing and five rays shrinking in, then a ring opening on the ground; Sonic
 //! Blow's (EF_SONICBLOW 121), a thin white ring opening round the caster.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{ScreenShape, TICK};
 use crate::world::Vector;

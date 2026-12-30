@@ -2,7 +2,7 @@
 //!
 //! A shape's own age n counts from 1 on its first tick after its wait; e is the ticks since the effect started.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::crowds::CrowdDraw;
 use super::passes;

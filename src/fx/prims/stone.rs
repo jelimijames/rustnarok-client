@@ -2,7 +2,7 @@
 //! own axis. Earth Spike's (EF_EARTHSPIKE 79), Heaven's Drive's field (EF_HEAVENSDRIVE 142, and Ground Drive's 1399), Grimtooth's train
 //! (EF_GRIMTOOTH 123), Frost Diver's ice (EF_FROSTDIVER 27, EF_FROSTDIVER2 28) and Ice Wall's cells (EF_ICEWALL 74).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{ICE_TEXTURE, TICK, passes};
 use crate::effects::pick;

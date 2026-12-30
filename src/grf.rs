@@ -104,6 +104,23 @@ impl Grf {
         }
     }
 
+    /// The data a browser's client has: the paths come at once, each file when it's read (`web/host.js`).
+    #[cfg(target_arch = "wasm32")]
+    pub fn from_web() -> Self {
+        let mut files = Files { names: crate::web::take_index(), entries: Vec::new() };
+        let mut at = 0;
+        for line in files.names.split('\n') {
+            let entry = Entry { name: at, name_len: line.len() as u16, archive: 0, flags: FLAG_FILE, compressed_size: 0, aligned_size: 0, size: 0, offset: 0 };
+            at += line.len() as u32 + 1;
+            files.entries.push(entry);
+        }
+        files.settle();
+        let mut grf =
+            Self { archives: Vec::new(), files, overlay: HashMap::new(), decrypt: None, skin: Default::default(), aliases: HashMap::new() };
+        grf.load_aliases();
+        grf
+    }
+
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         let mut grf =
             Self { archives: Vec::new(), files: Files::default(), overlay: HashMap::new(), decrypt: None, skin: Default::default(), aliases: HashMap::new() };
@@ -117,7 +134,7 @@ impl Grf {
     /// have a file. An encrypted archive opens only with `decrypt`. One that doesn't open is skipped, and says why on
     /// stderr.
     pub fn open_data_ini(ini: &Path, decrypt: Option<Decrypt>) -> io::Result<Self> {
-        let text = std::fs::read(ini)?;
+        let text = crate::files::read(ini)?;
         let mut listed: Vec<(u32, String)> = String::from_utf8_lossy(&text)
             .lines()
             .filter_map(|line| {
@@ -279,8 +296,12 @@ impl Grf {
     /// Reads a loose file of the data folder, never the archive's copy: for what must come from the player's own
     /// files.
     pub fn read_loose(&self, path: &str) -> io::Result<Vec<u8>> {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(file) = crate::web::loose(&normalize(path)) {
+            return Ok(file);
+        }
         let file = self.overlay.get(&normalize(path)).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, path.to_owned()))?;
-        std::fs::read(file)
+        crate::files::read(file)
     }
 
     /// Whether a file is there (in the archive or the data folder), by its client path.
@@ -293,9 +314,13 @@ impl Grf {
     pub fn read(&self, path: &str) -> io::Result<Vec<u8>> {
         let real = self.real_path(path);
         if let Some(file) = self.skin.1.get(&real).or_else(|| self.overlay.get(&real)) {
-            return std::fs::read(file);
+            return crate::files::read(file);
         }
         let entry = self.files.get(&real).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, path.to_owned()))?;
+        #[cfg(target_arch = "wasm32")]
+        if self.archives.is_empty() {
+            return crate::web::data(self.files.name(entry)).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, path.to_owned()));
+        }
 
         let (file, encrypted) = &self.archives[usize::from(entry.archive)];
         let mut data = vec![0; entry.aligned_size as usize];
@@ -327,7 +352,11 @@ fn inflate(data: &[u8], size: u32) -> io::Result<Vec<u8>> {
 
 /// Indexes the files under `folder` by client path (`prefix\sub\file`).
 fn walk(folder: &Path, prefix: &str, index: &mut HashMap<String, PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(folder) else { return };
+    #[cfg(target_arch = "wasm32")]
+    for file in crate::web::listing(&folder.to_string_lossy().replace('\\', "/")).lines() {
+        index.insert(format!("{prefix}\\{}", normalize(file)), folder.join(file));
+    }
+    let Ok(entries) = crate::files::read_dir(folder) else { return };
     for entry in entries.flatten() {
         let name = client_name(&entry.file_name().to_string_lossy());
         let path = format!("{prefix}\\{name}");
@@ -440,13 +469,13 @@ mod tests {
     /// A folder of its own for one test's archives.
     fn folder(test: &str) -> std::path::PathBuf {
         let folder = std::env::temp_dir().join(format!("rustnarok-grf-{test}-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        crate::files::create_dir_all(&folder).unwrap();
         folder
     }
 
     fn write(folder: &std::path::Path, name: &str, version: u32, files: &[(String, Vec<u8>, u32)]) {
         let files: Vec<_> = files.iter().map(|(name, stored, size)| (name.as_str(), stored.clone(), *size)).collect();
-        std::fs::write(folder.join(name), archive(version, &files)).unwrap();
+        crate::files::write(folder.join(name), archive(version, &files)).unwrap();
     }
 
     /// 0x300: 64-bit offsets, the zero word before the table, "Event Horizon" for a magic.
@@ -455,7 +484,7 @@ mod tests {
         let folder = folder("0x300");
         write(&folder, "new.grf", 0x300, &[plain("data\\sub\\hello.txt", b"hello grf")]);
         let grf = super::Grf::open(folder.join("new.grf")).unwrap();
-        std::fs::remove_dir_all(&folder).unwrap();
+        crate::files::remove_dir_all(&folder).unwrap();
         assert_eq!(grf.read("DATA/sub/Hello.txt").unwrap(), b"hello grf");
     }
 
@@ -465,9 +494,9 @@ mod tests {
         let folder = folder("ini");
         write(&folder, "a.grf", 0x200, &[plain("data\\both.txt", b"from a")]);
         write(&folder, "b.grf", 0x300, &[plain("data\\both.txt", b"from b"), plain("data\\only_b.txt", b"only b")]);
-        std::fs::write(folder.join("DATA.INI"), "[Data]\r\n1=b.grf\r\n0=a.grf\r\n2=missing.grf\r\n").unwrap();
+        crate::files::write(folder.join("DATA.INI"), "[Data]\r\n1=b.grf\r\n0=a.grf\r\n2=missing.grf\r\n").unwrap();
         let grf = super::Grf::open_data_ini(&folder.join("DATA.INI"), None).unwrap();
-        std::fs::remove_dir_all(&folder).unwrap();
+        crate::files::remove_dir_all(&folder).unwrap();
         assert_eq!(grf.read("data\\both.txt").unwrap(), b"from a");
         assert_eq!(grf.read("data\\only_b.txt").unwrap(), b"only b");
     }
@@ -482,7 +511,7 @@ mod tests {
         let files = [("__encryption.info".to_owned(), vec![1, 2, 3, 4], 4), ("data\\secret.txt".to_owned(), secret, 11), plain("data\\open.txt", b"open")];
         write(&folder, "locked.grf", 0x200, &files);
         write(&folder, "base.grf", 0x200, &[plain("data\\base.txt", b"base")]);
-        std::fs::write(folder.join("DATA.INI"), "[Data]\n0=locked.grf\n1=base.grf\n").unwrap();
+        crate::files::write(folder.join("DATA.INI"), "[Data]\n0=locked.grf\n1=base.grf\n").unwrap();
         let ini = folder.join("DATA.INI");
 
         let without = super::Grf::open_data_ini(&ini, None).unwrap();
@@ -494,7 +523,7 @@ mod tests {
             data.iter_mut().for_each(|byte| *byte ^= 0x5A);
         });
         let with = super::Grf::open_data_ini(&ini, Some(decrypt)).unwrap();
-        std::fs::remove_dir_all(&folder).unwrap();
+        crate::files::remove_dir_all(&folder).unwrap();
         assert_eq!(with.read("data\\secret.txt").unwrap(), b"secret text");
         assert_eq!(with.read("data\\open.txt").unwrap(), b"open");
         assert_eq!(with.read("data\\base.txt").unwrap(), b"base");
@@ -509,9 +538,9 @@ mod tests {
         let files = [plain(&format!("{ui}btn_ok.bmp"), b"basic ok"), plain(&format!("{ui}basic_interface\\itemwin_mid.bmp"), b"basic slot")];
         write(&folder, "data.grf", 0x200, &files);
         let skin = folder.join("Skin").join("Blue");
-        std::fs::create_dir_all(skin.join("Basic_Interface")).unwrap();
-        std::fs::write(skin.join("BTN_OK.bmp"), b"blue ok").unwrap();
-        std::fs::write(skin.join("Basic_Interface").join("new.bmp"), b"blue new").unwrap();
+        crate::files::create_dir_all(skin.join("Basic_Interface")).unwrap();
+        crate::files::write(skin.join("BTN_OK.bmp"), b"blue ok").unwrap();
+        crate::files::write(skin.join("Basic_Interface").join("new.bmp"), b"blue new").unwrap();
         let mut grf = super::Grf::open(folder.join("data.grf")).unwrap();
         assert_eq!(grf.set_skin("Blue", &skin), 2);
         assert_eq!(grf.skin(), "Blue");
@@ -523,7 +552,7 @@ mod tests {
         assert!(!grf.contains(&format!("{ui}basic_interface\\new.bmp")));
         // A skin whose folder is gone draws the basic look.
         assert_eq!(grf.set_skin("Gone", &folder.join("Skin").join("Gone")), 0);
-        std::fs::remove_dir_all(&folder).unwrap();
+        crate::files::remove_dir_all(&folder).unwrap();
         assert_eq!(grf.read(&format!("{ui}btn_ok.bmp")).unwrap(), b"basic ok");
     }
 
@@ -563,7 +592,7 @@ mod tests {
             [plain("data\\resnametable.txt", &table), plain("data\\airport.rsw", b"rsw"), plain("data\\texture\\유저인터페이스\\map\\airport.bmp", b"bmp")];
         write(&folder, "data.grf", 0x200, &files);
         let grf = super::Grf::open(folder.join("data.grf")).unwrap();
-        std::fs::remove_dir_all(&folder).unwrap();
+        crate::files::remove_dir_all(&folder).unwrap();
         assert_eq!(grf.read("data\\LHZ_airport.rsw").unwrap(), b"rsw");
         assert!(grf.contains("data/lhz_airport.rsw"));
         assert_eq!(grf.read("data\\texture\\유저인터페이스\\map\\lhz_airport.bmp").unwrap(), b"bmp");

@@ -1,6 +1,6 @@
 //! The pickup popup: what was just picked up, with its icon, near the top of the screen for five seconds.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::text::Font;

@@ -866,15 +866,13 @@ impl Window {
         let brush = &Brush { tree: &self.tree, icons: &self.icons, close: self.zoom >= CLOSE, grow };
         let width = sky.width();
         let rows = sky.height().div_ceil(STRIPS).max(1);
-        std::thread::scope(|scope| {
-            for (index, pixels) in sky.chunks_mut((rows * width * 4) as usize).enumerate() {
-                scope.spawn(move || {
-                    let mut strip = RgbaImage::from_raw(width, pixels.len() as u32 / 4 / width, pixels.to_vec()).unwrap();
-                    brush.rasterize_strip(&mut strip, index as u32 * rows, drawn, font);
-                    pixels.copy_from_slice(&strip);
-                });
+        side_by_side(sky.chunks_mut((rows * width * 4) as usize).enumerate().map(|(index, pixels)| {
+            move || {
+                let mut strip = RgbaImage::from_raw(width, pixels.len() as u32 / 4 / width, pixels.to_vec()).unwrap();
+                brush.rasterize_strip(&mut strip, index as u32 * rows, drawn, font);
+                pixels.copy_from_slice(&strip);
             }
-        });
+        }));
         sky
     }
 
@@ -1835,9 +1833,17 @@ fn every_pixel(image: &mut RgbaImage, look: impl Fn([f32; 2], &mut [u8]) + Sync)
     let width = image.width() as usize;
     let rows = (image.height() as usize).div_ceil(4).max(1);
     let look = &look;
+    side_by_side(image.chunks_mut(rows * width * 4).enumerate().map(|(part, pixels)| move || each_pixel(pixels, width, part * rows, look)));
+}
+
+/// Does the parts of a picture each on a thread of its own, or in a browser (without threads) one after the other.
+fn side_by_side(parts: impl Iterator<Item = impl FnOnce() + Send>) {
+    #[cfg(target_arch = "wasm32")]
+    parts.for_each(|part| part());
+    #[cfg(not(target_arch = "wasm32"))]
     std::thread::scope(|scope| {
-        for (part, pixels) in image.chunks_mut(rows * width * 4).enumerate() {
-            scope.spawn(move || each_pixel(pixels, width, part * rows, look));
+        for part in parts {
+            scope.spawn(part);
         }
     });
 }

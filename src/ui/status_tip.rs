@@ -56,7 +56,7 @@ pub fn placed<T: Copy>(icons: &[(u16, T)], priority: impl Fn(u16) -> Option<u8>)
 }
 
 /// What sprites a status icon draws: always its icon sprite; its timer clock only when timed and not blind.
-pub fn icon_sprites(end: Option<std::time::Instant>, blind: bool) -> (bool, bool) {
+pub fn icon_sprites(end: Option<web_time::Instant>, blind: bool) -> (bool, bool) {
     (true, end.is_some() && !blind)
 }
 
@@ -199,8 +199,8 @@ mod tests {
     #[test]
     fn hides_clock_sprites_while_blind() {
         use crate::effects::{BLIND_BIT, DEEP_BLIND};
-        let now = std::time::Instant::now();
-        let end = Some(now + std::time::Duration::from_secs(60));
+        let now = web_time::Instant::now();
+        let end = Some(now + web_time::Duration::from_secs(60));
         let is_blind = |health_state: u16, status: u16| health_state & BLIND_BIT != 0 || status == DEEP_BLIND;
         // While blind (bit 0x10 and status 1205, each alone) clock sprites are left out; icon sprites are drawn in both cases.
         assert_eq!(icon_sprites(end, is_blind(BLIND_BIT, 0)), (true, false));

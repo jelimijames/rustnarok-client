@@ -5,7 +5,7 @@
 //! vanish, reason 1) about 250 ms later, so each gain waits here for the next monster to die.
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use image::RgbaImage;
 use rustnarok_client::text::Font;

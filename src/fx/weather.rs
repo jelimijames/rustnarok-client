@@ -3,7 +3,7 @@
 //! next map change. Snow, sakura and leaves fall in the world around the player; clouds and fog drift over the screen.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::sprite::{Act, Spr};

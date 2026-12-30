@@ -1,7 +1,7 @@
 //! Chemical Protection's star (EF_CHEMICALPROTECTION): eight rays of light, 100 units long, flashing from the target's feet
 //! in a plane that faces the camera, held, and gone by tick 31.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::world::Vector;

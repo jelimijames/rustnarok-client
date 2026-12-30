@@ -72,14 +72,14 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Cursor, Write};
-#[cfg(windows)]
+#[cfg(not(unix))]
 use std::net::{TcpListener as Listener, TcpStream as Stream};
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, mpsc};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use image::RgbaImage;
 use image::imageops::FilterType;
@@ -378,28 +378,70 @@ pub fn listen(proxy: EventLoopProxy<NetEvent>) {
     });
 }
 
+/// A browser's way in: its page has the phone's keyboard type through these commands, and a test drives the client.
+#[cfg(target_arch = "wasm32")]
+pub mod page {
+    use std::cell::{OnceCell, RefCell};
+
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    use super::*;
+
+    thread_local! {
+        static PROXY: OnceCell<EventLoopProxy<NetEvent>> = const { OnceCell::new() };
+        /// The last command's answer.
+        static ANSWER: RefCell<Option<mpsc::Receiver<Value>>> = const { RefCell::new(None) };
+    }
+
+    pub fn listen(proxy: EventLoopProxy<NetEvent>) {
+        PROXY.with(|kept| kept.set(proxy).ok());
+        let _ = net::PACKET_HOOK.set(packet_seen);
+    }
+
+    /// Runs a command, a line as the control socket takes them.
+    #[wasm_bindgen]
+    pub fn command(line: &str) {
+        let (reply, answer) = mpsc::channel();
+        match serde_json::from_str::<Command>(line) {
+            Ok(command) => {
+                PROXY.with(|proxy| proxy.get().map(|proxy| proxy.send_event(NetEvent::Control(Request { command, reply })).is_ok()));
+            }
+            Err(error) => {
+                let _ = reply.send(json!({"ok": false, "error": error.to_string()}));
+            }
+        }
+        ANSWER.set(Some(answer));
+    }
+
+    /// What the last command answered, once it has.
+    #[wasm_bindgen]
+    pub fn answer() -> Option<String> {
+        ANSWER.with_borrow(|answer| Some(answer.as_ref()?.try_recv().ok()?.to_string()))
+    }
+}
+
 /// Whoever can connect plays the logged-in character, so only the owner may: through a Unix socket only they can
 /// open...
 #[cfg(unix)]
 fn bind(path: &Path) -> std::io::Result<(Listener, Option<String>)> {
     use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::remove_file(path);
+    let _ = rustnarok_client::files::remove_file(path);
     let listener = Listener::bind(path)?;
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    let _ = rustnarok_client::files::set_permissions(path, rustnarok_client::files::Permissions::from_mode(0o600));
     Ok((listener, None))
 }
 
 /// ...or, on Windows (no Unix sockets in Python there), a localhost port written to `path` as "127.0.0.1:port token": a
 /// connection's first line must be the token, which only those who can read `path` know and a web page's request to
 /// localhost can't send.
-#[cfg(windows)]
+#[cfg(not(unix))]
 fn bind(path: &Path) -> std::io::Result<(Listener, Option<String>)> {
     use std::hash::BuildHasher;
     let listener = Listener::bind("127.0.0.1:0")?;
     // SipHash under the keys std seeds from the OS's random source.
     let random = std::collections::hash_map::RandomState::new();
     let token = format!("{:016x}{:016x}", random.hash_one(1), random.hash_one(2));
-    std::fs::write(path, format!("{} {token}", listener.local_addr()?))?;
+    rustnarok_client::files::write(path, format!("{} {token}", listener.local_addr()?))?;
     Ok((listener, Some(token)))
 }
 

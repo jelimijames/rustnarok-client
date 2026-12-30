@@ -51,7 +51,7 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        let text = Self::path().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+        let text = Self::path().and_then(|path| rustnarok_client::files::read_to_string(path).ok()).unwrap_or_default();
         let numbers: Vec<u8> = text.split_whitespace().filter_map(|number| number.parse().ok()).collect();
         match numbers[..] {
             [music_on, music, effects_on, effects] => {
@@ -64,7 +64,7 @@ impl Settings {
     pub fn save(&self) {
         let Some(path) = Self::path() else { return };
         let text = format!("{} {} {} {}", u8::from(self.on[0]), self.volume[0], u8::from(self.on[1]), self.volume[1]);
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, text));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(&path, text));
     }
 
     /// The gains of music and effects.
@@ -200,6 +200,8 @@ impl Audio {
     /// forgets it.
     pub fn set(&mut self, settings: &Settings) {
         self.mixer.lock().unwrap().volumes = settings.gains();
+        #[cfg(target_arch = "wasm32")]
+        rustnarok_client::web::music(self.music().map(|path| path.to_string_lossy().replace('\\', "/")), settings.gains()[0]);
         self.music_on = settings.on[0];
         self.ting_only = settings.ting_only;
         if !self.music_on {
@@ -217,10 +219,22 @@ impl Audio {
         }
         mixer.music = path.map(Path::to_owned);
         mixer.voices.retain(|voice| !voice.music);
+        // The browser plays a song itself: decoding a whole one here would hold the frames up.
+        #[cfg(target_arch = "wasm32")]
+        {
+            rustnarok_client::web::music(path.map(|path| path.to_string_lossy().replace('\\', "/")), mixer.volumes[0]);
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.decode_music(path);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn decode_music(&self, path: Option<&Path>) {
         let Some(path) = path.map(Path::to_owned) else { return };
         let (mixer, rate) = (self.mixer.clone(), self.rate);
         std::thread::spawn(move || {
-            let sound = std::fs::read(&path).ok().and_then(|bytes| decode(bytes, "mp3"));
+            let sound = rustnarok_client::files::read(&path).ok().and_then(|bytes| decode(bytes, "mp3"));
             let mut mixer = mixer.lock().unwrap();
             if let Some(sound) = sound.filter(|_| mixer.music.as_ref() == Some(&path)) {
                 mixer.voices.push(Voice::new(sound, rate, 1.0, true));
@@ -248,7 +262,7 @@ impl Audio {
             return;
         }
         let name = path.to_string_lossy().into_owned();
-        let sound = self.effects.entry(name.to_lowercase()).or_insert_with(|| decode(std::fs::read(path).ok()?, "wav")).clone();
+        let sound = self.effects.entry(name.to_lowercase()).or_insert_with(|| decode(rustnarok_client::files::read(path).ok()?, "wav")).clone();
         self.start(&name, sound, volume);
     }
 
@@ -413,7 +427,7 @@ mod tests {
         let music = music_table(&grf);
         assert_eq!(music.get("prontera").map(String::as_str), Some("bgm\\08.mp3"));
         let path = music_path(&music["prontera"]);
-        if let Ok(bytes) = std::fs::read(&path) {
+        if let Ok(bytes) = rustnarok_client::files::read(&path) {
             let theme = decode(bytes, "mp3").unwrap();
             assert!(theme.samples.len() > theme.rate as usize * 2 * 30, "{path:?} lasts over 30 s");
         }

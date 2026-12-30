@@ -39,7 +39,7 @@ pub const ACT_STAND: u8 = 4;
 /// Our pet talks only this fond of us.
 pub const TALKS_FROM: u16 = 900;
 /// Standing still this long, it may talk (a quarter of the time), once a stand.
-const IDLE_TALK: std::time::Duration = std::time::Duration::from_millis(3000);
+const IDLE_TALK: web_time::Duration = web_time::Duration::from_millis(3000);
 /// "Your pet is starving and neglected" (red): only Gangsi, Death Knight and Dark Collector get it, when a fall
 /// brings intimacy under 100 while hunger is under 30.
 pub const NEGLECTED: usize = 1188;
@@ -57,13 +57,13 @@ pub fn neglected(job: u16, intimacy: u16, hunger: u16) -> bool {
 /// Our pet standing still: since when, and whether this stand has had its roll.
 #[derive(Default)]
 pub struct Idle {
-    since: Option<std::time::Instant>,
+    since: Option<web_time::Instant>,
     rolled: bool,
 }
 
 impl Idle {
     /// Whether to roll for a stand line now: once it has stood 3000 ms, then not again until it has moved.
-    pub fn due(&mut self, moving: bool, now: std::time::Instant) -> bool {
+    pub fn due(&mut self, moving: bool, now: web_time::Instant) -> bool {
         if moving {
             *self = Self::default();
             return false;
@@ -529,8 +529,8 @@ mod tests {
 
     #[test]
     fn talks_when_fond_and_standing() {
-        let start = std::time::Instant::now();
-        let at = |ms: u64| start + std::time::Duration::from_millis(ms);
+        let start = web_time::Instant::now();
+        let at = |ms: u64| start + web_time::Duration::from_millis(ms);
         let mut idle = Idle::default();
         assert!(!idle.due(false, at(0)));
         assert!(!idle.due(false, at(2999)));

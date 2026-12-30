@@ -1,7 +1,7 @@
 //! The helper's trip to town: home, the healer, the storage, the shops, and back to the hunt.
 
 use std::collections::{HashSet, VecDeque};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use super::data::{DATA, Leg};
 use super::{BUTTERFLY_WING, FLY_WING, Going, Mode, apart, carried, go, percent, set_mode, since};

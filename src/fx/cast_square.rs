@@ -1,7 +1,7 @@
 //! The magic square under a ground skill being cast: (area + 2) cells wide on the target cell, turning and glowing
 //! brighter and fainter for the cast time. It keeps its size.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// Skill id to its area's radius per level (rathena's skill_db.yml).
 const AREAS: &str = include_str!("ground_areas.txt");

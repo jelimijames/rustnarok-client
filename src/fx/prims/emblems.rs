@@ -2,7 +2,7 @@
 //!
 //! An emblem's own age n counts from 1 on its first tick.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::world::Vector;

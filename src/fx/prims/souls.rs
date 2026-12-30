@@ -3,7 +3,7 @@
 //!
 //! A band's own age n counts from 1 on the first tick after the effect starts.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use super::spray::DotDraw;

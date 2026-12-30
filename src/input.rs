@@ -374,8 +374,8 @@ impl App {
                 {
                     let _ = path
                         .parent()
-                        .map_or(Ok(()), std::fs::create_dir_all)
-                        .and_then(|()| std::fs::write(path, if game.quest_window.tracker { "1" } else { "0" }));
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if game.quest_window.tracker { "1" } else { "0" }));
                 }
             }
             // The mail windows: the mailbox, a mail read, one written, and the new-mail icon.
@@ -907,7 +907,7 @@ impl App {
                 Some(button @ ("plus" | "minus")) => {
                     game.minimap_zoom = if button == "plus" { minimap::zoom_in(game.minimap_zoom) } else { minimap::zoom_out(game.minimap_zoom) };
                     if let Some(path) = settings_path("minimap_zoom") {
-                        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, game.minimap_zoom.to_string()));
+                        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, game.minimap_zoom.to_string()));
                     }
                 }
                 Some("mini") => {
@@ -4085,7 +4085,7 @@ impl App {
     pub(crate) fn request_screenshot(&mut self, tag: &str) {
         let server = self.account.as_ref().and_then(|account| account.char_servers.get(self.char_server)).map(|server| server.name.clone()).unwrap_or_default();
         let folder = std::env::current_dir().unwrap_or_default().join(screenshot::FOLDER);
-        let _ = std::fs::create_dir_all(&folder);
+        let _ = rustnarok_client::files::create_dir_all(&folder);
         self.print_screen = Some(screenshot::next_path(&folder, tag, &server, &mut self.shot_number));
     }
 

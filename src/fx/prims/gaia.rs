@@ -2,7 +2,7 @@
 //!
 //! A square's age counts from 0 on the tick its copy is made, before that tick's step.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use super::walls::{RING_YELLOW, Wall};

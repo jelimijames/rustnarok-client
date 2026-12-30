@@ -2,7 +2,7 @@
 //! character's details, the deletion buttons and the Poring that starts the game.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::messages;

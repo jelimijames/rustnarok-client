@@ -3,7 +3,7 @@
 //!
 //! A part made at tick `a0` has its own age k = t − a0; the numbers are the state after that tick's step.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::world::{MeshVertex, Vector};
@@ -193,7 +193,7 @@ fn ring(at: Vector, k: u32) -> Vec<MeshVertex> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use web_time::Duration;
 
     fn tick(start: Instant, t: u32) -> Instant {
         start + Duration::from_millis(16 * u64::from(t))

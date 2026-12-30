@@ -4,7 +4,7 @@
 //!
 //! A shape's own age a counts from 1 at its first tick (p = a − 1 from 0).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use super::walls::Wall;

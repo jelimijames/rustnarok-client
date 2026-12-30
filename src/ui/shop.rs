@@ -1107,11 +1107,11 @@ pub fn point_result(result: u16) -> (usize, bool) {
 
 /// "Toggle Item Amount." as the player last left it ("1" ticked; off when never saved).
 pub fn kept_whole(path: &std::path::Path) -> bool {
-    std::fs::read_to_string(path).is_ok_and(|text| text.trim() == "1")
+    rustnarok_client::files::read_to_string(path).is_ok_and(|text| text.trim() == "1")
 }
 
 pub fn keep_whole(path: &std::path::Path, on: bool) {
-    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
 }
 
 /// A row tooltip's left edge for the pointer at `x` in the window: 40, then a step of 32 for each 32 px past it.
@@ -1541,7 +1541,7 @@ mod tests {
     #[test]
     fn keeps_the_whole_box_for_the_next_shop() {
         let path = std::env::temp_dir().join(format!("rustnarok-shop-{}-whole", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let _ = rustnarok_client::files::remove_file(&path);
         assert!(!kept_whole(&path), "off when never saved");
         let mut shop = Shop::new(true, vec![offer(909, 3, 40, 3)]);
         shop.click(Hit::Whole);
@@ -1554,7 +1554,7 @@ mod tests {
         assert_eq!(next.deal, [(0, 40)]);
         keep_whole(&path, false);
         assert!(!kept_whole(&path));
-        let _ = std::fs::remove_file(path);
+        let _ = rustnarok_client::files::remove_file(path);
     }
 
     #[test]

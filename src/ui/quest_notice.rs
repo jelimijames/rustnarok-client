@@ -1,7 +1,7 @@
 //! Quest news: a new quest's line and its icon in the bottom right corner, a hunt's progress line and banner across
 //! the screen, and a removed quest's line.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::messages;

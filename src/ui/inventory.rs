@@ -261,12 +261,12 @@ impl Boxes {
     }
 
     pub fn load() -> Self {
-        Self::path().and_then(|path| std::fs::read_to_string(path).ok()).map_or(Self::parse(""), |text| Self::parse(&text))
+        Self::path().and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map_or(Self::parse(""), |text| Self::parse(&text))
     }
 
     pub fn save(self) {
         let Some(path) = Self::path() else { return };
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, self.text()));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, self.text()));
     }
 }
 

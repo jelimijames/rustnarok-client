@@ -1,7 +1,7 @@
 //! Frost Misty's cloud (the game's prim kind 131, effect 726): ten squares of one picture facing the camera, added on,
 //! 30 over the cell. They grow 1 % a tick; nine flash and fade, the smallest holds for 100 ticks.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::render::Texture;

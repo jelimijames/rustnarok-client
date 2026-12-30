@@ -96,12 +96,12 @@ impl Mode {
 
     pub fn load_from(path: &Path) -> Self {
         // Nothing saved: on, as the game starts.
-        let on = std::fs::read_to_string(path).map_or(true, |text| text.trim() == "1");
+        let on = rustnarok_client::files::read_to_string(path).map_or(true, |text| text.trim() == "1");
         Self { on, line_open: false }
     }
 
     pub fn save_to(&self, path: &Path) {
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.on { "1" } else { "0" }));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.on { "1" } else { "0" }));
     }
 
     fn path() -> Option<PathBuf> {
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn the_option_round_trips_and_starts_closed() {
         let path = temp_path("round");
-        let _ = std::fs::remove_file(&path);
+        let _ = rustnarok_client::files::remove_file(&path);
         // Nothing saved: on, with the line closed.
         assert!(Mode::load_from(&path).enabled());
         assert!(!Mode::load_from(&path).chat_line_open());
@@ -398,10 +398,10 @@ mod tests {
         mode.toggle();
         mode.save_to(&path);
         assert!(!Mode::load_from(&path).enabled());
-        std::fs::write(&path, "1\n").unwrap();
+        rustnarok_client::files::write(&path, "1\n").unwrap();
         assert!(Mode::load_from(&path).enabled());
-        std::fs::write(&path, "nope").unwrap();
+        rustnarok_client::files::write(&path, "nope").unwrap();
         assert!(!Mode::load_from(&path).enabled());
-        let _ = std::fs::remove_file(path);
+        let _ = rustnarok_client::files::remove_file(path);
     }
 }

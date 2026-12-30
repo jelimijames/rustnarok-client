@@ -3,7 +3,7 @@
 //!
 //! An element's own age n counts from 1 at its first tick; the effect lives 300 ticks.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::mechanic::{ELEC, profile};
 use super::passes;

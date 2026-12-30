@@ -5,7 +5,7 @@
 //!
 //! A shape's own age n counts from 1 at its first tick; a is the ticks run since the effect started minus one.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::first::THUNDER_CENTER;
 use super::passes;

@@ -4,7 +4,7 @@
 //! window scrolls it, and two turn, tilt and zoom the camera (`App::finger`).
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use image::RgbaImage;
 use rustnarok_client::lua::{ItemInfo, SkillInfo};

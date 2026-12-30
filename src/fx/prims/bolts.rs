@@ -2,7 +2,7 @@
 //! time on the target: one arrow a hit, 12 ticks in and every 10 after, each a crossed streak falling from high up to
 //! the target's feet; a flat ring opening at the feet as each lands; and for Fire Bolt a spark every 4 ticks.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use crate::world::Vector;

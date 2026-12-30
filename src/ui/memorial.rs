@@ -113,7 +113,7 @@ pub fn closes(kind: u32) -> bool {
 
 /// Unix time, for the countdown. The deadlines in the packets are Unix times.
 pub fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs())
+    web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |time| time.as_secs())
 }
 
 /// One memorial dungeon. `place` while waiting; both deadlines once it is made.

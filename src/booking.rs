@@ -4,7 +4,7 @@
 
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use web_time::Duration;
 
 /// What a post is for (rathena's `e_booking_purpose`; 0 means any in a search).
 pub const PURPOSES: usize = 7;

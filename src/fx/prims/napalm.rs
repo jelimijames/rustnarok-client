@@ -1,7 +1,7 @@
 //! Napalm Beat's effect (EF_NAPALMBEAT 32): 15 explosion puffs flat on the screen round the target, one a tick,
 //! drawn in code when the server sends it.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{ScreenShape, TICK};
 

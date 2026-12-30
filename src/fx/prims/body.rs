@@ -3,7 +3,7 @@
 //!
 //! e is the ticks since the effect started; f is the counter each change names.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::actor::{GLOW_BLUE, GLOW_DROP, GLOW_RED, GLOW_SOUL, GLOW_STACK, GLOW_WHITE, PARAM_SHIFT, Placed, copies_alpha};

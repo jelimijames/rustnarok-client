@@ -2,7 +2,7 @@
 //!
 //! A sheet's own age n counts from 1 on its first drawn tick.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use crate::world::Vector;

@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io;
 use std::ops::Range;
-use std::time::Duration;
+use web_time::Duration;
 
 use image::{Rgba, RgbaImage};
 use rustnarok_client::grf::Grf;
@@ -2517,7 +2517,7 @@ pub struct Animated {
     depth_flag: bool,
     anim_type: i32,
     speed: f32,
-    start: Option<std::time::Instant>,
+    start: Option<web_time::Instant>,
     /// RSM 1: its frame and the 16 ms tick it was last stepped at; its ordered triangles' corner colours, baked at
     /// frame 0 (its light isn't redone while it moves).
     frame: i32,
@@ -2543,7 +2543,7 @@ impl World {
     /// Poses the moving models for `now`, instances of a model at the same frame posed once. RSM 2 runs on its own
     /// clock (started the first time it's drawn); RSM 1 steps its frame once per drawn frame in which a 16 ms tick
     /// passed (`model::rsm1_step`) and keeps its frame-0 light.
-    pub fn animate(&mut self, gpu: &Gpu, now: std::time::Instant) {
+    pub fn animate(&mut self, gpu: &Gpu, now: web_time::Instant) {
         let Some(buffer) = &self.animated_buffer else { return };
         let tick = crate::whole_ms(now) / 16;
         let mut frames = Vec::with_capacity(self.animated.len());

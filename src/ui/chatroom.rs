@@ -395,14 +395,14 @@ pub fn save_path(folder: &Path, title: &str, taken: impl Fn(&Path) -> bool) -> P
 impl Room {
     /// Saves the room's talk, one line each in the data's code page, and gives the file.
     pub fn save(&self, folder: &Path) -> std::io::Result<PathBuf> {
-        std::fs::create_dir_all(folder)?;
+        rustnarok_client::files::create_dir_all(folder)?;
         let path = save_path(folder, &self.sign.title, Path::exists);
         let mut bytes = Vec::new();
         for (line, _) in &self.lines {
             bytes.extend(rustnarok_client::net::encode_text(line));
             bytes.extend(b"\r\n");
         }
-        std::fs::write(&path, bytes)?;
+        rustnarok_client::files::write(&path, bytes)?;
         Ok(path)
     }
 }

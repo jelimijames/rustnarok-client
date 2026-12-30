@@ -72,7 +72,7 @@ fn share_find() -> [[f32; 4]; 2] {
     if WIDE_BUTTONS.load(Ordering::Relaxed) { [WIDE_SHARE, WIDE_FIND] } else { [SHARE, FIND] }
 }
 const SHARE_HINT: usize = 3215;
-const HINT_LIFE: std::time::Duration = std::time::Duration::from_secs(5);
+const HINT_LIFE: web_time::Duration = web_time::Duration::from_secs(5);
 const BOTTOM: [f32; 2] = [0.0, 314.0];
 /// The button that turns between the search and the route view, and the "Minimize" box: ticked, a click on the
 /// ground makes the window small.
@@ -472,7 +472,7 @@ pub struct Window {
     pub help_first: usize,
     pub steps: usize,
     /// The share view while it's up: when Share was pressed, and the picked map's size in cells.
-    pub sharing: Option<(std::time::Instant, [u16; 2])>,
+    pub sharing: Option<(web_time::Instant, [u16; 2])>,
     /// The place the preview was made for, and its lines (`details`).
     shown: Option<Found>,
     pub lines: Vec<(String, [f32; 2], bool)>,
@@ -569,7 +569,7 @@ impl Window {
 
     /// Share pressed: an NPC's place or a monster's map is the link to put on the chat line at once; a map or a cell
     /// turns to the share view instead, for a press on its picture. Nothing with nothing picked.
-    pub fn share(&mut self, tables: &NaviTables, now: std::time::Instant) -> Option<String> {
+    pub fn share(&mut self, tables: &NaviTables, now: web_time::Instant) -> Option<String> {
         let place = self.picked()?;
         match place.kind {
             2 => Some(navigation::place_link(&place.map, Some(place.cell))),
@@ -1357,7 +1357,7 @@ mod tests {
     fn shares_a_place_or_asks_for_a_cell_on_the_map() {
         let mut tables = tables();
         tables.sizes = [("prontera".to_owned(), [300, 400]), ("prt_fild08".to_owned(), [400, 400])].into_iter().collect();
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let mut window = Window::new(false);
         // Nothing picked: nothing to share.
         assert_eq!(window.share(&tables, now), None);

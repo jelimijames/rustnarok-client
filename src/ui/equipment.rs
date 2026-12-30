@@ -2,7 +2,7 @@
 //! and the titles the player's achievements gave, to wear one.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use image::imageops;
 use rustnarok_client::grf::Grf;

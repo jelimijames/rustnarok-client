@@ -1,7 +1,7 @@
 //! Rising sparkles (the game's prim kind 59): camera-facing squares that rise and fade, with twinkles.
 //! Effect 793 (EF_HALLUTIME) round an Escape copy's feet.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use crate::render::Texture;

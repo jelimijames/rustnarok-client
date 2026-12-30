@@ -2,7 +2,7 @@
 //! window of what's still for sale, with the button that closes it.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use web_time::Duration;
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::ItemInfo;

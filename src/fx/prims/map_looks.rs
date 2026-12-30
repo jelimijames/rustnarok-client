@@ -3,7 +3,7 @@
 //! (EF_FIREFLY) and the chimney smoke (EF_SMOKE). Squares and sprites that face the camera, moved in 16 ms ticks.
 //! Offsets are in the map's axes (y down); places in the world's (y up).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use super::snow::flake_corners;
@@ -665,12 +665,12 @@ mod tests {
         looks.play(690, HERE, 0.0, &mut |_| 0);
         looks.advance(start, HERE, &mut |_| 0);
         // 40 ms: two ticks, 8 ms kept for the next frame.
-        looks.advance(start + std::time::Duration::from_millis(40), HERE, &mut |_| 0);
+        looks.advance(start + web_time::Duration::from_millis(40), HERE, &mut |_| 0);
         assert_eq!(looks.torches[0].ticks, 2);
-        looks.advance(start + std::time::Duration::from_millis(48), HERE, &mut |_| 0);
+        looks.advance(start + web_time::Duration::from_millis(48), HERE, &mut |_| 0);
         assert_eq!(looks.torches[0].ticks, 3);
         // A long pause runs 64 ticks at most.
-        looks.advance(start + std::time::Duration::from_secs(60), HERE, &mut |_| 0);
+        looks.advance(start + web_time::Duration::from_secs(60), HERE, &mut |_| 0);
         assert_eq!(looks.torches[0].ticks, 3 + MOST_TICKS);
         // Nothing far from the player is drawn.
         assert!(looks.squares([500.0, 5.0, 200.0]).is_empty());

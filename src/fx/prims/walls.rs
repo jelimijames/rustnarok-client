@@ -6,7 +6,7 @@
 //! A shape's own age a counts from 1 at its first tick (p = a − 1 from 0). Alphas come from `burst::alpha` or their own
 //! steps and are cut to whole numbers when drawn.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::sage::{Corner, ring_point, ring_quads};
 use super::{burst, first, passes};

@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::effect::Str;
 use rustnarok_client::grf::Grf;
@@ -1157,12 +1157,12 @@ impl Ring {
         let number = |name: &str| parameters.get(name).and_then(|value| value.parse::<f32>().ok());
         let flag = |name: &str| parameters.get(name).is_some_and(|value| value == "true");
         let sides = number("totalCircleSides").unwrap_or(20.0).max(3.0) as usize;
-        let start = start + std::time::Duration::from_secs_f32(number("delayStart").unwrap_or(0.0).max(0.0) / 1000.0);
+        let start = start + web_time::Duration::from_secs_f32(number("delayStart").unwrap_or(0.0).max(0.0) / 1000.0);
         let turn = |name: &str| number(name).unwrap_or(0.0) + number(&format!("{name}Random")).map_or(0.0, |spread| random(0.0, spread).floor());
         Some(Self {
             texture: format!("data\\texture\\effect\\{}.tga", parameters.get("textureName")?),
             start,
-            end: start + std::time::Duration::from_secs_f32(number("duration").unwrap_or(1000.0).max(1.0) / 1000.0),
+            end: start + web_time::Duration::from_secs_f32(number("duration").unwrap_or(1000.0).max(1.0) / 1000.0),
             anchor,
             sides,
             shown: number("circleSides").map_or(sides, |shown| (shown as usize).min(sides)),
@@ -2439,7 +2439,7 @@ pub fn pick(from: u32, to: u32) -> u32 {
 
 /// A random number in `from..=to`.
 fn random(from: f32, to: f32) -> f32 {
-    let noise = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().subsec_nanos();
+    let noise = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().subsec_nanos();
     // Scramble the clock so draws made together differ.
     let mixed = (noise ^ (noise >> 13)).wrapping_mul(0x9E37_79B1) ^ RANDOM_SALT.fetch_add(0x632B_E5AB, std::sync::atomic::Ordering::Relaxed);
     from + (mixed % 10_000) as f32 / 10_000.0 * (to - from)
@@ -2525,7 +2525,7 @@ impl Floating {
             size = [[base + random(-spread, spread); 2]; 2];
         }
         let duration = range("durationRand").map_or_else(|| number("duration").unwrap_or(1000.0), |(from, to)| random(from, to));
-        let start = start + std::time::Duration::from_secs_f32(number("delayStart").unwrap_or(0.0).max(0.0) / 1000.0);
+        let start = start + web_time::Duration::from_secs_f32(number("delayStart").unwrap_or(0.0).max(0.0) / 1000.0);
         let first_angle = range("angleRand").map_or_else(|| number("angle").unwrap_or(0.0), |(from, to)| random(from, to));
         let last_angle = if flag("rotate") { number("toAngle").unwrap_or(0.0) } else { first_angle };
         let alpha = (number("alphaMax").unwrap_or(1.0) + number("alphaMaxDelta").unwrap_or(0.0) * copy_f).clamp(0.0, 1.0);
@@ -2537,7 +2537,7 @@ impl Floating {
             placed: Vec::new(),
             again: flag("repeat"),
             start,
-            end: start + std::time::Duration::from_secs_f32(duration.max(1.0) / 1000.0),
+            end: start + web_time::Duration::from_secs_f32(duration.max(1.0) / 1000.0),
             anchor,
             position: [x.0, y.0, z.0],
             smooth: [x.1, y.1, z.1],

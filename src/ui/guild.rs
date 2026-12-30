@@ -589,7 +589,7 @@ const DROP_LIST_WIDTH: f32 = 150.0;
 const DROP_ROW: f32 = 16.0;
 const DROP_ROWS: usize = 5;
 const MOVES_OK: ([f32; 2], [f32; 2]) = ([339.0, 294.0], [42.0, 20.0]);
-pub const MOVES_REST: std::time::Duration = std::time::Duration::from_millis(400);
+pub const MOVES_REST: web_time::Duration = web_time::Duration::from_millis(400);
 
 fn drop_button(row: usize) -> [f32; 2] {
     [150.0, 67.0 + row as f32 * MEMBER_ROW + 12.0]
@@ -630,13 +630,13 @@ pub struct GuildWindow {
     /// `members`, and rows scrolled), and when OK may send again.
     pub pending: Vec<(u32, u32, u32)>,
     pub drop: Option<(usize, usize)>,
-    pub moves_rest_until: Option<std::time::Instant>,
+    pub moves_rest_until: Option<web_time::Instant>,
     /// The skill selected on the skills page.
     pub skill: Option<u16>,
     /// The master's pending position edits (each position as edited, and its title), when OK may send them again,
     /// the list row selected, the box being typed in, and the notice being written (subject, text).
     pub position_edits: Vec<(GuildPosition, String)>,
-    pub positions_rest_until: Option<std::time::Instant>,
+    pub positions_rest_until: Option<web_time::Instant>,
     pub list_row: Option<usize>,
     pub typing: Option<GuildTyping>,
     pub notice_draft: (String, String),
@@ -881,7 +881,7 @@ const EMBLEM_FILE_MOST: usize = 50_000;
 
 /// The emblems in `folder` to offer, by name, sorted: its BMP and GIF files.
 pub fn emblem_files(folder: &std::path::Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(folder)
+    let mut names: Vec<String> = rustnarok_client::files::read_dir(folder)
         .into_iter()
         .flatten()
         .flatten()
@@ -1135,7 +1135,7 @@ impl GuildWindow {
     }
 
     /// OK for the position edits: all of them to send, unless OK is resting.
-    pub fn take_position_edits(&mut self, now: std::time::Instant) -> Option<Vec<(GuildPosition, String)>> {
+    pub fn take_position_edits(&mut self, now: web_time::Instant) -> Option<Vec<(GuildPosition, String)>> {
         if self.position_edits.is_empty() || self.positions_rest_until.is_some_and(|until| now < until) {
             return None;
         }
@@ -1145,7 +1145,7 @@ impl GuildWindow {
     }
 
     /// OK for the pending moves (or Enter): all of them to send, unless OK is resting.
-    pub fn take_moves(&mut self, now: std::time::Instant) -> Option<Vec<(u32, u32, u32)>> {
+    pub fn take_moves(&mut self, now: web_time::Instant) -> Option<Vec<(u32, u32, u32)>> {
         if self.pending.is_empty() || self.moves_rest_until.is_some_and(|until| now < until) {
             return None;
         }
@@ -1731,12 +1731,12 @@ mod tests {
         use super::*;
         let folder = std::env::temp_dir().join(format!("rustnarok-emblems-{}", std::process::id()));
         assert!(emblem_files(&folder).is_empty(), "no folder: none");
-        std::fs::create_dir_all(folder.join("old.bmp")).unwrap();
+        rustnarok_client::files::create_dir_all(folder.join("old.bmp")).unwrap();
         for name in ["b.bmp", "A.BMP", "c.gif", "notes.txt"] {
-            std::fs::write(folder.join(name), b"").unwrap();
+            rustnarok_client::files::write(folder.join(name), b"").unwrap();
         }
         assert_eq!(emblem_files(&folder), ["A.BMP", "b.bmp", "c.gif"]);
-        std::fs::remove_dir_all(&folder).unwrap();
+        rustnarok_client::files::remove_dir_all(&folder).unwrap();
         // The type is the name's extension in capitals; other files have none.
         assert_eq!(["a.bmp", "b.Gif", "c.png", "bmp"].map(image_type), [Some("BMP"), Some("GIF"), None, None]);
         // Exactly 24 x 24 (top-down too), a BMP, and no more than 50,000 bytes.
@@ -2007,11 +2007,11 @@ mod tests {
         assert_eq!(window.shown_position(&guild, 1), (GuildPosition { id: 1, mode: 0x101, rank: 1, tax: 51 }, "Position 2".to_owned()));
         assert_eq!(window.shown_position(&guild, 3).1.chars().count(), 30);
         assert_eq!(window.hit(at([350.0, 300.0]), &guild), Some(Hit::PositionsOk));
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let sent = window.take_position_edits(now).unwrap();
         assert_eq!(sent.iter().map(|(position, _)| position.id).collect::<Vec<_>>(), [1, 2, 3]);
         window.click_position(Hit::Permission(4, GuildPosition::EXPEL), &guild);
-        assert!(window.take_position_edits(now + std::time::Duration::from_millis(300)).is_none());
+        assert!(window.take_position_edits(now + web_time::Duration::from_millis(300)).is_none());
         // Others see the page as it is.
         guild.master = false;
         assert_eq!(window.hit(at([165.0, y + 4.0]), &guild), Some(Hit::ListRow(1)));
@@ -2095,10 +2095,10 @@ mod tests {
         window.click_members(Hit::PickPosition(2), &guild);
         assert_eq!((window.pending.clone(), window.drop), (vec![(1002, 2, 2)], None));
         assert_eq!(window.hit(at([350.0, 300.0]), &guild), Some(Hit::MovesOk));
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         assert_eq!(window.take_moves(now), Some(vec![(1002, 2, 2)]));
         pick_move(&mut window.pending, 1001, 1, 3);
-        assert_eq!(window.take_moves(now + std::time::Duration::from_millis(300)), None, "OK rests 400 ms");
+        assert_eq!(window.take_moves(now + web_time::Duration::from_millis(300)), None, "OK rests 400 ms");
         assert!(window.take_moves(now + MOVES_REST).is_some());
         // The reason box: 39 characters at most; its place.
         let mut reason = ReasonBox::new(Reasoned::Expel(1002, 2));

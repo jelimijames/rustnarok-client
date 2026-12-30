@@ -135,7 +135,7 @@ impl GraphicsSettings {
     }
 
     pub fn load_from(path: &Path) -> Self {
-        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let text = rustnarok_client::files::read_to_string(path).unwrap_or_default();
         // The switches, the UI size, the navigation's arrow set and the switches added after those (Start maximized the last), then the font's name and the skin's, each on a line
         // of its own. (A file from when a switch followed the size reads as the first set.)
         let mut lines = text.split('\n');
@@ -209,7 +209,7 @@ impl GraphicsSettings {
             + &self.font
             + "\n"
             + &self.skin;
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, text));
     }
 }
 
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn graphics_settings_round_trip() {
         let path = temp_settings("graphics");
-        let _ = std::fs::remove_file(&path);
+        let _ = rustnarok_client::files::remove_file(&path);
         let settings = GraphicsSettings {
             effects_on: false,
             aura: false,
@@ -282,34 +282,34 @@ mod tests {
         settings.save_to(&path);
         assert_eq!(GraphicsSettings::load_from(&path), settings);
         // An older file with only the effects switch keeps the aura's and quake's defaults.
-        std::fs::write(&path, "0").unwrap();
+        rustnarok_client::files::write(&path, "0").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { effects_on: false, ..GraphicsSettings::default() });
         // A file from before the font choice draws in Tahoma.
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 1 0 0 0 0 1 1").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 1 0 0 0 0 1 1").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { monster_hp: true, ..GraphicsSettings::default() });
         // One from before the UI size (the switch alone) keeps the classic 768 rows; a size not on the list does too.
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 1\nTahoma").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 1\nTahoma").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { ui_scale: true, ..GraphicsSettings::default() });
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 1 900\nTahoma").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 1 900\nTahoma").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path).ui_size, 768);
         // One from when a switch followed the size: the first arrow set.
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 1 960 1\nTahoma").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 1 960 1\nTahoma").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { ui_scale: true, ui_size: 960, ..GraphicsSettings::default() });
         // FPS and ping come after the arrow set: off in a file from before them, on with a 1 there.
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5\nTahoma").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5\nTahoma").unwrap();
         assert!(!GraphicsSettings::load_from(&path).fps_ping);
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5 1\nTahoma").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5 1\nTahoma").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { navi_icons: 5, fps_ping: true, ..GraphicsSettings::default() });
         // WASD walking, the wheel's target and the target ring follow it, off in a file from before them.
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5 1 0 1 1\nTahoma").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 5 1 0 1 1\nTahoma").unwrap();
         assert_eq!(
             GraphicsSettings::load_from(&path),
             GraphicsSettings { navi_icons: 5, fps_ping: true, wheel_target: true, target_ring: true, ..GraphicsSettings::default() }
         );
         // Start maximized follows them, off in a file from before it.
-        std::fs::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 1 0 0 0 0 1\nTahoma").unwrap();
+        rustnarok_client::files::write(&path, "1 1 0 1 0 0 1 1 0 0 0 0 0 1 1 0 0 0 768 1 0 0 0 0 1\nTahoma").unwrap();
         assert_eq!(GraphicsSettings::load_from(&path), GraphicsSettings { start_maximized: true, ..GraphicsSettings::default() });
-        let _ = std::fs::remove_file(path);
+        let _ = rustnarok_client::files::remove_file(path);
     }
 
     #[test]

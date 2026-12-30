@@ -2,7 +2,7 @@
 //! cells around the caster's cell, its size the skill's `SkillScale` at the cast's level. Each cell is a soft red tile
 //! added onto the ground, pulsing for the cast time; it stays for that time even if the caster goes.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 pub struct Area {
     pub cell: [u16; 2],

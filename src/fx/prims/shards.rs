@@ -2,7 +2,7 @@
 //! growing out from the spot the caster stood on, spinning, and fading; and Steal Coin's 120 gold coins (EF_RG_COIN), the
 //! same prim with other numbers. They stay in the world.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::world::{MeshVertex, Vector};

@@ -4,7 +4,7 @@
 //!
 //! A shape's own age n counts from 1 at its first tick; t is the ticks since the effect started.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::ground::Potion;
 use super::passes;

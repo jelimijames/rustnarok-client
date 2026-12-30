@@ -2,7 +2,7 @@
 //! with its rings (416, kind 98): a square facing the camera, three ghosts behind it, waiting 15 ticks, flying out,
 //! bouncing off the target and fading (265); flying straight on, dropping a ring every 4 ticks (412).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{TICK, passes};
 use crate::world::{EffectMesh, EffectQuad, MeshVertex, Vector};

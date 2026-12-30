@@ -3,7 +3,7 @@
 //! packets and input, so "a frame" is at least `FRAME_TIME` apart here.
 
 use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// How long an asked name counts as on its way: asked again after that if still wanted and unanswered.
 const IN_FLIGHT: Duration = Duration::from_secs(10);

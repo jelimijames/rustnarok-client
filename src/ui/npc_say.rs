@@ -2,7 +2,7 @@
 //! wrapped character by character at 215 px and scrolled only by the player, and the Next or Close button.
 //! ZC_DIALOG_WINDOW_SIZE grows it (never under that size) and ZC_DIALOG_WINDOW_POS moves it.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use crate::render::{Gpu, Texture};
 use crate::window::{BarHit, Chrome, Frame, ScrollBar, Thumb};

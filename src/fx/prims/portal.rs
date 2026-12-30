@@ -2,7 +2,7 @@
 //!
 //! A ring's own age a counts from 0 on its first tick; a band's age n from 1 on its first; e is the ticks since the effect started.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use super::walls::{RING_YELLOW, Wall};

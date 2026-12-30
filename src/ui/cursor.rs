@@ -1,7 +1,7 @@
 //! The client's mouse cursor (data\sprite\cursors.spr): animated, and changing with what's under it.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use rustnarok_client::grf::Grf;
 

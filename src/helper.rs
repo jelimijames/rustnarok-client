@@ -9,7 +9,7 @@ pub mod data;
 mod trip;
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::map::Gat;
 use serde::{Deserialize, Serialize};
@@ -223,7 +223,7 @@ impl Settings {
     }
 
     pub fn load(character: &str) -> Self {
-        let text = Self::path(character).and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+        let text = Self::path(character).and_then(|path| rustnarok_client::files::read_to_string(path).ok()).unwrap_or_default();
         let mut settings: Self = serde_json::from_str(&text).unwrap_or_default();
         settings.chosen = settings.chosen.min(2);
         settings
@@ -231,7 +231,7 @@ impl Settings {
 
     pub fn save(&self, character: &str) {
         if let (Some(path), Ok(text)) = (Self::path(character), serde_json::to_string_pretty(self)) {
-            let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
+            let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, text));
         }
     }
 

@@ -3,7 +3,7 @@
 //! opens centred on its display if that's still there, else where the system puts it. Full screen is the graphics
 //! settings' switch, which follows the window whichever way it went full screen (`App::window_changed`).
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, Position};
 use winit::monitor::MonitorHandle;
@@ -178,7 +178,7 @@ impl Kept {
     /// The saved place when `on` (a player's client: `crate::keeps_windows`, and no size from the dev switch
     /// `RUSTNAROK_CLIENT_WINDOW`), else the first one.
     pub fn load(on: bool) -> Self {
-        let saved = path().filter(|_| on).and_then(|path| std::fs::read_to_string(path).ok());
+        let saved = path().filter(|_| on).and_then(|path| rustnarok_client::files::read_to_string(path).ok());
         Self { place: saved.as_deref().and_then(Place::parse).unwrap_or_default(), changed: None, touched: false, on }
     }
 
@@ -236,7 +236,7 @@ impl Kept {
         if self.changed.take().is_some()
             && let Some(path) = path()
         {
-            let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, self.place.text()));
+            let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, self.place.text()));
         }
     }
 }

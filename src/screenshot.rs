@@ -66,19 +66,19 @@ mod tests {
     #[test]
     fn numbers_the_shots_on_from_one_count() {
         let folder = std::env::temp_dir().join(format!("rustnarok-shots-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        rustnarok_client::files::create_dir_all(&folder).unwrap();
         let mut number = 0;
         assert_eq!(next_path(&folder, "", "rAthena", &mut number), folder.join("screenrAthena000.jpg"));
         // Names already taken are stepped over; the count goes on past them.
-        std::fs::write(folder.join("screenrAthena001.jpg"), b"").unwrap();
-        std::fs::write(folder.join("screenrAthena002.jpg"), b"").unwrap();
+        rustnarok_client::files::write(folder.join("screenrAthena001.jpg"), b"").unwrap();
+        rustnarok_client::files::write(folder.join("screenrAthena002.jpg"), b"").unwrap();
         assert_eq!(next_path(&folder, "", "rAthena", &mut number), folder.join("screenrAthena003.jpg"));
         assert_eq!(number, 4);
         // A trade's tag goes first, on the same count.
         assert_eq!(next_path(&folder, "[Trade_Ann]", "rAthena", &mut number), folder.join("[Trade_Ann]screenrAthena004.jpg"));
         // Characters a file name can't hold become _.
         assert_eq!(next_path(&folder, "[Trade_a?b]", "a/b:c", &mut number), folder.join("[Trade_a_b]screena_b_c005.jpg"));
-        std::fs::remove_dir_all(&folder).unwrap();
+        rustnarok_client::files::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

@@ -5,7 +5,7 @@
 //! charms) each have their own picture, tint, size, speed, hop, delay and count (`params`).
 
 use std::collections::HashMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use crate::world::{EffectMesh, MeshVertex, Vector};

@@ -1050,8 +1050,8 @@ pub struct Chat {
     /// The pointer's offset from the corner while the window is held (it moves only unlocked), and when it was
     /// grabbed or let go (and how faded it was then): it's half see-through while held.
     drag: Option<[f32; 2]>,
-    held: Option<std::time::Instant>,
-    let_go: Option<(std::time::Instant, f32)>,
+    held: Option<web_time::Instant>,
+    let_go: Option<(web_time::Instant, f32)>,
     /// While the top edge is dragged: the pointer's height and the window's when it started.
     resize: Option<(f32, f32)>,
     /// The tabs torn off into windows of their own, drawn in this order (the last on top).
@@ -1089,7 +1089,7 @@ pub struct Chat {
 
 impl Default for Chat {
     fn default() -> Self {
-        let saved = settings_path().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| tabs_from(&text));
+        let saved = settings_path().and_then(|path| rustnarok_client::files::read_to_string(path).ok()).and_then(|text| tabs_from(&text));
         let saved = saved.unwrap_or_else(|| Saved { tabs: default_tabs(), torn: Vec::new(), locked: false });
         let mut chat = Self::with_tabs(saved.tabs);
         chat.locked = saved.locked;
@@ -1102,7 +1102,7 @@ impl Default for Chat {
                 Torn::new(tab, nth, Some([x, y, w, h]))
             })
             .collect();
-        let kept = crate::settings_path("chat_window").filter(|_| crate::keeps_windows()).and_then(|path| std::fs::read_to_string(path).ok());
+        let kept = crate::settings_path("chat_window").filter(|_| crate::keeps_windows()).and_then(|path| rustnarok_client::files::read_to_string(path).ok());
         if let Some((corner, size, hidden)) = kept.as_deref().and_then(|text| Self::from_saved(text, screen())) {
             (chat.corner, chat.size, chat.hidden) = (corner, size, hidden);
         }
@@ -1196,7 +1196,7 @@ impl Chat {
             && crate::keeps_windows()
             && let Some(path) = crate::settings_path("chat_window")
         {
-            let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, &text));
+            let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(&path, &text));
             self.saved = text;
         }
     }
@@ -1647,7 +1647,7 @@ impl Chat {
     /// /savechat: each tab's log, the torn-off windows' too (not the MCP tab), written to `folder/Chat_<name>.txt`, or
     /// `Chat_<name>_001.txt` and on when that is taken. The files written (one that fails is left out).
     pub fn save_logs(&self, folder: &Path, messages: &[String]) -> Vec<PathBuf> {
-        let _ = std::fs::create_dir_all(folder);
+        let _ = rustnarok_client::files::create_dir_all(folder);
         let tabs = self.tabs.iter().chain(self.torn.iter().map(|torn| &torn.tab)).filter(|tab| !tab.is_mcp());
         let mut written = Vec::new();
         for tab in tabs {
@@ -1658,7 +1658,7 @@ impl Chat {
             let path = free_log_path(folder, name);
             // A wrapped link's words as shown.
             let lines: Vec<String> = tab.rows.iter().chain(&tab.fresh).map(|(text, ..)| links::split(text).0).collect();
-            if std::fs::write(&path, lines.join("\n")).is_ok() {
+            if rustnarok_client::files::write(&path, lines.join("\n")).is_ok() {
                 written.push(path);
             }
         }
@@ -2243,7 +2243,7 @@ impl Chat {
     }
 
     pub fn save_to(&self, path: &Path) {
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, tabs_text(&self.tabs, &self.torn, self.locked)));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, tabs_text(&self.tabs, &self.torn, self.locked)));
     }
 
     /// Closes the battle-mode line: the typed text stays in the box until a key no shortcut takes, and the
@@ -4288,16 +4288,16 @@ mod tests {
     #[test]
     fn saves_each_tab_to_a_free_file() {
         let folder = std::env::temp_dir().join(format!("rustnarok-savechat-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = rustnarok_client::files::remove_dir_all(&folder);
         let mut chat = fresh();
         chat.push("hello there".into(), PUBLIC);
         chat.layout(&six_px, &no_name);
         let names = |paths: Vec<PathBuf>| paths.iter().map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
         assert_eq!(names(chat.save_logs(&folder, &labels())), ["Chat_Public.txt", "Chat_Battle.txt"]);
-        assert_eq!(std::fs::read_to_string(folder.join("Chat_Public.txt")).unwrap(), "hello there");
+        assert_eq!(rustnarok_client::files::read_to_string(folder.join("Chat_Public.txt")).unwrap(), "hello there");
         // Taken: the next free number.
         assert_eq!(names(chat.save_logs(&folder, &labels())), ["Chat_Public_001.txt", "Chat_Battle_001.txt"]);
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = rustnarok_client::files::remove_dir_all(&folder);
     }
 
     #[test]

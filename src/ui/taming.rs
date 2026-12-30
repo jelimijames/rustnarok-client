@@ -1,7 +1,7 @@
 //! Taming: a press on a monster while aiming with a taming item opens the slot machine; a press on the machine makes
 //! the try, and the reel stops on the result.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// The machine: 196 × 256, no frame, in the middle of the screen.
 pub const SIZE: [f32; 2] = [196.0, 256.0];

@@ -1,7 +1,7 @@
 //! The player's mercenary: its window (Ctrl+R) with its values, contract and buttons, its skill list, and how the
 //! client steers it (rathena runs no AI for it: following the player is the client's).
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::net::Mercenary;

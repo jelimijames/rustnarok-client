@@ -88,7 +88,7 @@ pub fn quest_anchor(feet: [f32; 3]) -> [f32; 3] {
 
 /// Whether a sprite played once over a head (an emotion, the MVP sprite) still shows `elapsed` after it started,
 /// lasting its action's `length_ms`.
-pub fn playing(elapsed: std::time::Duration, length_ms: f32) -> bool {
+pub fn playing(elapsed: web_time::Duration, length_ms: f32) -> bool {
     elapsed.as_secs_f32() * 1000.0 < length_ms
 }
 
@@ -116,8 +116,8 @@ mod tests {
         // The MVP sprite hangs 20 units over the winner's feet, for its action's frames × delay × 24 ms.
         assert_eq!(anchor([5.0, 1.0, 7.0], ANCHOR), [5.0, 21.0, 7.0]);
         let length = 10.0 * 4.0 * 24.0;
-        assert!(playing(std::time::Duration::from_millis(959), length));
-        assert!(!playing(std::time::Duration::from_millis(960), length));
+        assert!(playing(web_time::Duration::from_millis(959), length));
+        assert!(!playing(web_time::Duration::from_millis(960), length));
     }
 
     #[test]

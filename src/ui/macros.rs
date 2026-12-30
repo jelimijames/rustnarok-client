@@ -29,7 +29,7 @@ pub fn path() -> Option<PathBuf> {
 
 /// The ten lines from `path`: one a line in the file; the defaults without a file, and for lines it doesn't have.
 pub fn load(path: Option<&Path>, messages: &[String]) -> [String; COUNT] {
-    let text = path.and_then(|path| std::fs::read_to_string(path).ok());
+    let text = path.and_then(|path| rustnarok_client::files::read_to_string(path).ok());
     let lines: Vec<&str> = text.as_deref().map(|text| text.lines().collect()).unwrap_or_default();
     std::array::from_fn(|n| lines.get(n).copied().or_else(|| messages.get(DEFAULTS[n]).map(|line| line.trim())).unwrap_or_default().to_owned())
 }
@@ -37,7 +37,7 @@ pub fn load(path: Option<&Path>, messages: &[String]) -> [String; COUNT] {
 pub fn save(path: Option<&Path>, lines: &[String; COUNT]) {
     let Some(path) = path else { return };
     let text = lines.iter().map(|line| format!("{line}\n")).collect::<String>();
-    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
+    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, text));
 }
 
 pub const SIZE: [f32; 2] = [375.0, 260.0];
@@ -180,7 +180,7 @@ mod tests {
     fn loads_saves_and_falls_back() {
         let dir = std::env::temp_dir().join(format!("rustnarok-macros-{}", std::process::id()));
         let path = dir.join("macros");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = rustnarok_client::files::remove_dir_all(&dir);
         // No file: the emotion defaults.
         let mut lines = load(Some(&path), &english());
         assert_eq!((lines[0].as_str(), lines[4].as_str(), lines[9].as_str()), ("/!", "/swt", "/..."));
@@ -192,10 +192,10 @@ mod tests {
         save(Some(&path), &lines);
         assert_eq!(load(Some(&path), &english())[9], "hello macro");
         // A file with fewer lines keeps the defaults for the rest.
-        std::fs::write(&path, "/sit\n").unwrap();
+        rustnarok_client::files::write(&path, "/sit\n").unwrap();
         let lines = load(Some(&path), &english());
         assert_eq!((lines[0].as_str(), lines[1].as_str()), ("/sit", "/?"));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = rustnarok_client::files::remove_dir_all(&dir);
     }
 
     #[test]

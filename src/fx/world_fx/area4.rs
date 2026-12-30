@@ -2,7 +2,7 @@
 //! (1768), Floral Flare Road's roses (1804), Competentia's sparkles (1851), Petitio's hammer (1911), Pneumaticus
 //! Procella's spikes (1957), Gale Storm's arrows (1973) and Nipelheim Requiem's funnel (2077).
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use super::{Assets, Class, Event, FLAGS_EFFECT, FLAGS_FLOOR, Face, Fx, Launch, STR_OFFSET, Seen, StrPart, Tex, WorldFx, add, triangles, yawed};
 use crate::world::Vector;

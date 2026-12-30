@@ -4,17 +4,20 @@
 //! special popup, equip-all, emotions).
 
 use std::collections::HashMap;
-use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, TcpStream};
+use std::io::{self, Read};
+#[cfg(not(target_arch = "wasm32"))]
+use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 mod decode;
+mod link;
 mod map_event;
 mod map_session;
 
 use decode::decode_map_packet;
+use link::Link;
 pub use map_event::MapEvent;
 
 /// rathena's NAME_LENGTH: 23 characters plus the terminating NUL.
@@ -105,17 +108,45 @@ impl From<io::Error> for LoginError {
 /// Logs in at `address`, saying the client is `version` (clientinfo.xml's; rathena only checks it when
 /// `check_client_version` is on). A reply too short to read fails the login instead of panicking, which would leave the
 /// login window waiting forever.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn login(address: &str, version: u32, username: &str, password: &str) -> Result<LoginAccepted, LoginError> {
     std::panic::catch_unwind(|| request_login(address, version, username, password))
         .unwrap_or_else(|_| Err(io::Error::new(io::ErrorKind::InvalidData, "unreadable login reply").into()))
 }
 
+/// Logs in without waiting for it: `on` gets the answer.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn login_off_frame(address: String, version: u32, [id, password]: [String; 2], on: impl FnOnce(Result<LoginAccepted, LoginError>) + Send + 'static) {
+    std::thread::spawn(move || on(login(&address, version, &id, &password)));
+}
+
+/// In a browser the connection stays open until the answer comes (or none does: the client gives up by itself).
+#[cfg(target_arch = "wasm32")]
+pub fn login_off_frame(address: String, version: u32, [id, password]: [String; 2], on: impl FnOnce(Result<LoginAccepted, LoginError>) + Send + 'static) {
+    thread_local!(static ASKED: std::cell::RefCell<Option<Link>> = const { std::cell::RefCell::new(None) });
+    let mut on = Some(on);
+    let port = address.rsplit(':').next().and_then(|port| port.parse().ok()).unwrap_or(6900);
+    let Ok(mut link) = Link::connect([0; 4], port) else { return };
+    let _ = link.write_all(&encode_login(version, &id, &password));
+    let _ = link.listen(0, read_login_reply, move |packet| {
+        if let Some(on) = on.take() {
+            on(packet.map_err(LoginError::from).and_then(|packet| decode_reply(&packet)));
+        }
+    });
+    ASKED.set(Some(link));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn request_login(address: &str, version: u32, username: &str, password: &str) -> Result<LoginAccepted, LoginError> {
-    let mut stream = TcpStream::connect(address)?;
+    let mut stream = std::net::TcpStream::connect(address)?;
     // The client gives up after 15 s itself (`Wait::Login`).
     stream.set_read_timeout(Some(Duration::from_secs(20)))?;
     stream.write_all(&encode_login(version, username, password))?;
+    decode_reply(&read_login_reply(&mut stream)?)
+}
 
+/// The login server's answer, whole.
+fn read_login_reply(stream: &mut dyn Read) -> io::Result<Vec<u8>> {
     let mut header = [0u8; 2];
     stream.read_exact(&mut header)?;
     let mut packet = header.to_vec();
@@ -128,12 +159,12 @@ fn request_login(address: &str, version: u32, username: &str, password: &str) ->
         }
         AC_REFUSE_LOGIN => 26,
         SC_NOTIFY_BAN => 3,
-        other => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("unexpected packet {other:#06x}")).into()),
+        other => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("unexpected packet {other:#06x}"))),
     };
     let received = packet.len();
     packet.resize(total, 0);
     stream.read_exact(&mut packet[received..])?;
-    decode_reply(&packet)
+    Ok(packet)
 }
 
 fn encode_login(version: u32, username: &str, password: &str) -> Vec<u8> {
@@ -599,7 +630,7 @@ pub enum CharEvent {
 
 /// A char server connection; events arrive on a reader thread until the connection closes.
 pub struct CharSession {
-    stream: TcpStream,
+    stream: Link,
     account_id: u32,
     /// When the last PING went out (or the connection was made).
     pinged: Instant,
@@ -607,8 +638,7 @@ pub struct CharSession {
 
 impl CharSession {
     pub fn connect(server: &CharServer, login: &LoginAccepted, mut on_event: impl FnMut(CharEvent) + Send + 'static) -> io::Result<Self> {
-        let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::from(server.ip), server.port).into(), CONNECT_TIMEOUT)?;
-        stream.set_nodelay(true)?;
+        let mut stream = Link::connect(server.ip, server.port)?;
         let mut enter = Vec::with_capacity(17);
         enter.extend_from_slice(&CH_ENTER.to_le_bytes());
         for value in [login.account_id, login.login_id1, login.login_id2] {
@@ -617,23 +647,20 @@ impl CharSession {
         enter.extend_from_slice(&[0, 0, login.sex]);
         stream.write_all(&enter)?;
 
-        let mut reader = stream.try_clone()?;
-        std::thread::spawn(move || {
-            let error = (|| -> io::Result<()> {
-                // The char server answers with the bare account ID before any packet.
-                reader.read_exact(&mut [0u8; 4])?;
-                loop {
-                    if let Some(event) = decode_or_skip(&read_packet(&mut reader)?, decode_char_packet) {
-                        on_event(event);
-                    }
+        // The char server answers with the bare account ID before any packet.
+        stream.listen(4, read_packet, move |packet| match packet {
+            Ok(packet) => {
+                if let Some(event) = decode_or_skip(&packet, decode_char_packet) {
+                    on_event(event);
                 }
-            })()
-            .unwrap_err();
-            if crate::play::trace().is_some() {
-                eprintln!("char connection dropped: {error}");
             }
-            on_event(CharEvent::Disconnected(error));
-        });
+            Err(error) => {
+                if crate::play::trace().is_some() {
+                    eprintln!("char connection dropped: {error}");
+                }
+                on_event(CharEvent::Disconnected(error));
+            }
+        })?;
         Ok(Self { stream, account_id: login.account_id, pinged: Instant::now() })
     }
 
@@ -746,7 +773,7 @@ fn encode_rename(id: u32, name: &str) -> Vec<u8> {
 
 impl Drop for CharSession {
     fn drop(&mut self) {
-        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        self.stream.close();
     }
 }
 
@@ -844,7 +871,7 @@ fn trace_marks(now: u64, traced: u64, marked: u64) -> bool {
 }
 
 /// Reads one packet: fixed lengths come from the table, variable ones carry their length at offset 2.
-fn read_packet(reader: &mut impl Read) -> io::Result<Vec<u8>> {
+fn read_packet(reader: &mut dyn Read) -> io::Result<Vec<u8>> {
     let mut packet = vec![0u8; 2];
     reader.read_exact(&mut packet)?;
     let id = u16::from_le_bytes([packet[0], packet[1]]);
@@ -871,7 +898,7 @@ fn read_packet(reader: &mut impl Read) -> io::Result<Vec<u8>> {
 /// map server. With both, a dropped connection shows what the client said last.
 fn trace_packet(arrow: &str, packet: &[u8]) {
     let Some(full) = crate::play::trace() else { return };
-    let now = u64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()).unwrap_or(0);
+    let now = u64::try_from(web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_millis()).unwrap_or(0);
     if trace_marks(now, TRACED_AT.swap(now, Ordering::Relaxed), MARKED_AT.load(Ordering::Relaxed)) {
         MARKED_AT.store(now, Ordering::Relaxed);
         eprintln!("# t {now}");
@@ -2610,7 +2637,7 @@ impl Beats {
 }
 
 /// The map server's socket: every packet written is traced and shown to `SENT_HOOK` first.
-struct Wire(TcpStream);
+struct Wire(Link);
 
 impl Wire {
     fn write_all(&mut self, packet: &[u8]) -> io::Result<()> {
@@ -2624,7 +2651,7 @@ impl Wire {
 
 impl Drop for MapSession {
     fn drop(&mut self) {
-        let _ = self.stream.0.shutdown(std::net::Shutdown::Both);
+        self.stream.0.close();
     }
 }
 

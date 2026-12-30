@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use image::RgbaImage;
 use rustnarok_client::grf::Grf;

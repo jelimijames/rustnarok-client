@@ -531,7 +531,7 @@ impl BasicInfo {
     /// The window as it was left, or the default.
     pub fn load(screen: [f32; 2]) -> Self {
         let mut window = Self::default();
-        let kept = crate::settings_path("basic_info").filter(|_| crate::keeps_windows()).and_then(|path| std::fs::read_to_string(path).ok());
+        let kept = crate::settings_path("basic_info").filter(|_| crate::keeps_windows()).and_then(|path| rustnarok_client::files::read_to_string(path).ok());
         if let Some((position, minimized, shown)) = kept.as_deref().and_then(|text| Self::from_saved(text, screen)) {
             window.frame.position = position;
             window.frame.minimized = minimized;
@@ -548,7 +548,7 @@ impl BasicInfo {
             && crate::keeps_windows()
             && let Some(path) = crate::settings_path("basic_info")
         {
-            let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, &text));
+            let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(&path, &text));
             self.saved = text;
         }
     }

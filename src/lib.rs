@@ -4,6 +4,7 @@ pub mod booking;
 pub mod bson;
 pub mod clientinfo;
 pub mod effect;
+pub mod files;
 pub mod gr2;
 pub mod grf;
 pub mod lua;
@@ -14,3 +15,5 @@ pub mod net;
 pub mod play;
 pub mod sprite;
 pub mod text;
+#[cfg(target_arch = "wasm32")]
+pub mod web;

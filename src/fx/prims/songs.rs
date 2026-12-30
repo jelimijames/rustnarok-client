@@ -2,7 +2,7 @@
 //! yellow flashes (599), Close Confine's red blinking and shaking (602), the performers' four cones of red bubbles (840) and
 //! Severe Rainstorm's two rings of music-note ribbons (1286).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::sage::{ring_point, ring_quads};
 use super::walls::Wall;

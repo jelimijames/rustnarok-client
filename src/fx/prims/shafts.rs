@@ -2,7 +2,7 @@
 //!
 //! A shaft's own age a counts from 1 at its first drawn tick; p = a − 1.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use super::walls::Wall;

@@ -118,12 +118,12 @@ pub fn list() -> Vec<(u8, usize)> {
 pub const SHOWN_MS: f32 = 2500.0;
 
 /// The least time between two emotions the client sends; one asked for sooner is dropped without a word.
-const GAP: std::time::Duration = std::time::Duration::from_millis(2500);
+const GAP: web_time::Duration = web_time::Duration::from_millis(2500);
 
 // ponytail: the game also holds emotions until its own one has played (or the server refused it); the time alone
 // stands in, since a hold the client misses clearing would stop every emotion after it.
 /// Whether an emotion may go out at `now`, the last one having gone at `last`.
-pub fn may_send(last: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+pub fn may_send(last: Option<web_time::Instant>, now: web_time::Instant) -> bool {
     last.is_none_or(|last| now.saturating_duration_since(last) > GAP)
 }
 
@@ -208,8 +208,8 @@ mod tests {
 
     #[test]
     fn keeps_two_and_a_half_seconds_between_emotions() {
-        let start = std::time::Instant::now();
-        let after = |ms: u64| start + std::time::Duration::from_millis(ms);
+        let start = web_time::Instant::now();
+        let after = |ms: u64| start + web_time::Duration::from_millis(ms);
         assert!(may_send(None, start));
         assert!(!may_send(Some(start), after(1000)));
         assert!(!may_send(Some(start), after(2500)));

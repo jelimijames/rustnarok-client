@@ -4,7 +4,7 @@
 //! A shape's own age a counts from 0 on the tick it is made; n from 1 on its first tick after.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use super::crowds::{CrowdDraw, planted_alpha};
 use super::passes;

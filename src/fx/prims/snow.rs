@@ -1,7 +1,7 @@
 //! Cold Slower's flying snowflakes (791, kind 134) and Stasis's electric rings (799, kind 88),
 //! a 16 ms tick at a time.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use crate::prims::{tanji::bearing, walls::Wall};
 use crate::render::Texture;

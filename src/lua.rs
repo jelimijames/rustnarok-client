@@ -2623,7 +2623,7 @@ fn raw_bytes(value: &mlua::Value) -> Option<Vec<u8>> {
 /// Lua 5.1 stores every number as a double; only whole ones are taken.
 fn number(value: &mlua::Value) -> Option<i64> {
     match value {
-        mlua::Value::Integer(n) => Some(*n),
+        mlua::Value::Integer(n) => Some(i64::from(*n)),
         mlua::Value::Number(n) if n.fract() == 0.0 => format!("{n:.0}").parse().ok(),
         _ => None,
     }
@@ -3507,7 +3507,7 @@ mod tests {
     #[test]
     fn reads_item_names_and_resources() {
         let Some(grf) = Grf::for_tests() else { return };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let items = super::item_info(&grf).unwrap();
         eprintln!("{} items in {:?}", items.len(), started.elapsed());
         assert!(items.len() > 5_000, "{} items", items.len());

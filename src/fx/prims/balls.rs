@@ -2,7 +2,7 @@
 //! Fire Ball's balls (EF_FIREBALL 24), Jupitel Thunder's ball (EF_YUFITEL 93) and Spear Boomerang's spears (EF_SPEARBMR 80).
 
 use std::collections::HashMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{TICK, passes};
 use crate::actor::{Placed, SpriteSet};

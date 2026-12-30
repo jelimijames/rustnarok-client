@@ -3,7 +3,7 @@
 //!
 //! A shape's own count n is the ticks run, 1 on its first tick.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use super::walls::Wall;

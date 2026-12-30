@@ -5,7 +5,7 @@
 //! its own title strip; no title text.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::ItemInfo;

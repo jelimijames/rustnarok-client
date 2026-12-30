@@ -4,7 +4,7 @@
 //!
 //! A band's own age n counts from 1 on the first tick after its prim is made; e is the ticks since the effect started.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use super::tanji::bearing;

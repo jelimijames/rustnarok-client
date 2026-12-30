@@ -520,12 +520,12 @@ impl QuestWindow {
 
     /// The window with the hidden quests as saved.
     pub fn load() -> Self {
-        let hidden = hidden_path().and_then(|path| std::fs::read_to_string(path).ok()).map(|text| hidden_from(&text)).unwrap_or_default();
+        let hidden = hidden_path().and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map(|text| hidden_from(&text)).unwrap_or_default();
         Self { hidden, ..Self::default() }
     }
 
     pub fn save_hidden_to(&self, path: &Path) {
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, hidden_text(&self.hidden)));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, hidden_text(&self.hidden)));
     }
 
     /// Opens on In progress, at the top, with no quest picked.

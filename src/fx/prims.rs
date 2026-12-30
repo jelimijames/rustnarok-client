@@ -62,7 +62,7 @@ pub mod waves;
 pub mod wheels;
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use crate::world::{EffectQuad, Vector};
 
@@ -851,7 +851,7 @@ mod tests {
     #[test]
     fn cold_hit_ages_by_frames_above_62_frames_a_second() {
         let start = Instant::now();
-        let at = |frame: u32, rate: f64| start + std::time::Duration::from_secs_f64(f64::from(frame) / rate);
+        let at = |frame: u32, rate: f64| start + web_time::Duration::from_secs_f64(f64::from(frame) / rate);
         // At 144 frames a second: the second puff 7 frames in (tick 3), drawn up to frame 48, gone from 49.
         let mut prims = Prims::default();
         prims.cold_hit(None, start, |_| 0);

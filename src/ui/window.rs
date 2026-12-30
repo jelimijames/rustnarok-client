@@ -3,7 +3,7 @@
 use rustnarok_client::grf::Grf;
 use rustnarok_client::text::Font;
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use crate::render::{Gpu, Texture};
 use crate::{Layer, UI, contains, offset, screen};
@@ -826,14 +826,14 @@ pub fn steps(asked: f32, least: f32, step: f32, most: usize) -> usize {
 
 /// Notices double clicks on the same thing (an item index).
 #[derive(Default)]
-pub struct Clicks(Option<(u16, std::time::Instant)>);
+pub struct Clicks(Option<(u16, web_time::Instant)>);
 
 impl Clicks {
-    const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(500);
+    const DOUBLE_CLICK: web_time::Duration = web_time::Duration::from_millis(500);
 
     /// Records a click; returns whether it completes a double click.
     pub fn double(&mut self, index: u16) -> bool {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let double = self.0.is_some_and(|(last, at)| last == index && now.duration_since(at) < Self::DOUBLE_CLICK);
         self.0 = (!double).then_some((index, now));
         double

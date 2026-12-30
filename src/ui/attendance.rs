@@ -7,7 +7,7 @@
 //! `pc_attendance_claim_reward`.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::{Attendance, ItemInfo};

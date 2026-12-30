@@ -420,7 +420,7 @@ pub fn for_map(grf: &Grf, map: &str, world: &crate::world::World, cell: [u16; 2]
     let gat = &world.gat;
     let size = [gat.width as f32 * crate::world::CELL, gat.height as f32 * crate::world::CELL];
     let player = world.cell_position(cell.map(f32::from));
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |time| time.subsec_nanos());
+    let seed = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(1, |time| time.subsec_nanos());
     Sky::new(&effects, map, size, player, &ground_of(gat), seed)
 }
 

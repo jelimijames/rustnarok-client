@@ -69,7 +69,7 @@ impl App {
     }
 
     pub(crate) fn redraw(&mut self, event_loop: &ActiveEventLoop) {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         // The map packets since the last frame first, before anything moves.
         self.apply_frame_events();
         // A font picked in Game Settings (or put back by Reset) draws from this frame on.
@@ -142,7 +142,7 @@ impl App {
                 if let Some(slot) = select.changed_selection()
                     && let Some(path) = settings_path("char_slot")
                 {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, slot.to_string()));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, slot.to_string()));
                 }
                 for path in select.job_icons() {
                     self.icons.entry(path.clone()).or_insert_with(|| gpu.try_load_texture(&self.grf, &path, false).ok());
@@ -3069,7 +3069,7 @@ impl App {
         }
         let mut item_links = Vec::new();
         // The description and the worn piece beside it, their option rows level.
-        let unix_now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs());
+        let unix_now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |time| time.as_secs());
         let mut compared = compared.map(|mut window| {
             let (lines, options) = window.layout(items, messages, unix_now, option_texts);
             (window, lines, options)
@@ -3702,9 +3702,9 @@ impl App {
             fog_push: if self.graphics.far_zoom { (game.camera.distance - DISTANCE_RANGE[1]).max(0.0) } else { 0.0 },
         };
         if let Some(path) = self.print_screen.take() {
-            let _ = path.parent().map(std::fs::create_dir_all);
+            let _ = path.parent().map(rustnarok_client::files::create_dir_all);
             let mut shot = gpu.snapshot(Some(&frame), &sprites, &alphas);
-            let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64);
+            let unix = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64);
             let stamp = screenshot::stamp(unix, char_select::local_offset(), net::langtype(), game.me.id);
             if !stamp.is_empty() {
                 screenshot::stamp_onto(&mut shot, &font.render(&stamp, [0; 3]), &font.render(&stamp, [255; 3]));

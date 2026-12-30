@@ -2,7 +2,7 @@
 //! refined with in slots across the top (chance, zeny), Blacksmith's Blessing, Refine and Cancel, and the notice bar.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::ItemInfo;
@@ -406,7 +406,7 @@ impl Refine {
             }
         }
         self.notice = ore_note.map(timed).or(note);
-        self.shown = Some(Shown { result, since: process.start + std::time::Duration::from_millis((PROCESS_FRAMES as u64) * FRAME_MS as u64), again });
+        self.shown = Some(Shown { result, since: process.start + web_time::Duration::from_millis((PROCESS_FRAMES as u64) * FRAME_MS as u64), again });
         cues.push(Cue::Chat(RESULT_CHAT[usize::from(result).min(3)]));
         cues
     }

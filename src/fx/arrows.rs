@@ -2,7 +2,7 @@
 //! Arrow Shower's at points round its cells. Each waits, then flies straight in 24 ms steps, facing its way; nothing
 //! shows where it lands.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use crate::world::Vector;
 

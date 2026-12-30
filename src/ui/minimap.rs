@@ -358,13 +358,13 @@ impl View {
 
 /// The mode last saved (`minimap_view`, next to `minimap_zoom`), as `View::kept`; see-through when there is none.
 pub fn saved_view() -> View {
-    crate::settings_path("minimap_view").and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| View::parse(&text)).unwrap_or_default().kept()
+    crate::settings_path("minimap_view").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).and_then(|text| View::parse(&text)).unwrap_or_default().kept()
 }
 
 /// Keeps the mode with the settings, as the game keeps `M_MINIMAPARGB`: hidden is never saved.
 pub fn save_view(view: View) {
     if let Some(path) = crate::settings_path("minimap_view") {
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, view.kept().name()));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, view.kept().name()));
     }
 }
 
@@ -631,9 +631,9 @@ mod tests {
         assert_eq!([x, y], [screen()[0] - 145.0, 17.0]);
         assert!(covers([x + 1.0, y + 1.0]) && covers([x + 127.0, y + 139.0]) && !covers([x + 129.0, y + 50.0]) && !covers([x + 5.0, y + 141.0]));
         let path = std::env::temp_dir().join(format!("rustnarok-minimap-view-{}", std::process::id()));
-        std::fs::write(&path, View::Hidden.name()).unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
+        rustnarok_client::files::write(&path, View::Hidden.name()).unwrap();
+        let text = rustnarok_client::files::read_to_string(&path).unwrap();
         assert_eq!(View::parse(&text), Some(View::Hidden));
-        let _ = std::fs::remove_file(&path);
+        let _ = rustnarok_client::files::remove_file(&path);
     }
 }

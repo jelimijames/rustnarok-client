@@ -2,7 +2,7 @@
 //! toward the target from 25° to 45° off to one side, fades once it lines up (or at tick 21) and flies on past; each
 //! blade is a flat square with three copies trailing it.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{passes, tanji::bearing};
 use crate::world::{EffectMesh, MeshVertex, Vector};

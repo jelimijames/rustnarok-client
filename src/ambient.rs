@@ -1,7 +1,7 @@
 //! The map's ambient sounds: each RSW sound source plays its wav every cycle from the point of its box nearest the
 //! player, full within a sixth of its range, fading as min / distance beyond, silent from its range on.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::map::SoundSource;
 

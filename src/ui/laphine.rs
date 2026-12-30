@@ -3,7 +3,7 @@
 //! a list on the right, Cancel and Make in the footer and a notice line beside them.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::lua::{self, ItemInfo};
 use rustnarok_client::messages;

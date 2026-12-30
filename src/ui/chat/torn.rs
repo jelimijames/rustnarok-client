@@ -41,8 +41,8 @@ pub struct Torn {
     drag: Option<[f32; 2]>,
     /// Whether the held window moved: a press let go where it was is still a click (on its name, a double click).
     moved: bool,
-    held: Option<std::time::Instant>,
-    let_go: Option<(std::time::Instant, f32)>,
+    held: Option<web_time::Instant>,
+    let_go: Option<(web_time::Instant, f32)>,
     /// While the grip is held: the pointer and the size when it started.
     grip: Option<([f32; 2], [f32; 2])>,
     /// While the thumb is held: the pointer's height and the scroll when it started.

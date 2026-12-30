@@ -2,7 +2,7 @@
 //! flies out toward the target, loops back counter-clockwise, flies on past the caster and fades, three fading copies
 //! behind it.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::world::{EffectQuad, Vector};

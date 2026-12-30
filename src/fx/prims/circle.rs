@@ -4,7 +4,7 @@
 //!
 //! A circle's own age n counts from 1 at its first tick.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::render::Texture;

@@ -4,7 +4,7 @@
 //! minimize button switches to a simple list, one skill a row with a level up button, and back; the choice is kept.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::{SkillInfo, SkillTrees};
@@ -220,12 +220,12 @@ fn view_path() -> Option<std::path::PathBuf> {
 
 /// Whether the skill window was last left in its list view.
 pub fn load_view() -> bool {
-    view_path().and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1")
+    view_path().and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1")
 }
 
 pub fn save_view(simple: bool) {
     let Some(path) = view_path() else { return };
-    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if simple { "1" } else { "0" }));
+    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if simple { "1" } else { "0" }));
 }
 
 /// The tab for skills no tree of the line holds (a Wedding Ring's, an adopted family's, cards'), after the line's.

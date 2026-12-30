@@ -6,7 +6,7 @@
 //! An effect has an age e (0 at its launch) and a length N; a part made at age e has its own age a. A part with life L
 //! made at e is drawn min(L, N − e − 1) times: the effect's end cuts it. Alphas are cut to whole numbers when drawn.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::burst;
 use super::passes;
@@ -1144,7 +1144,7 @@ fn blades(at: Vector, seed: &Seed, a: u32) -> Vec<MeshVertex> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use web_time::Duration;
 
     fn near(got: f32, want: f32) -> bool {
         (got - want).abs() < 0.01

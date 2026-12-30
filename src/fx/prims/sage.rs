@@ -3,7 +3,7 @@
 //! and fading), and what each cell of them keeps showing while it lasts (239–241: a ring opening like a flower every
 //! second; 242: a flat square breathing; 939, Water Barrier: sixteen such rings nested round the cell, out of step).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use crate::world::Vector;

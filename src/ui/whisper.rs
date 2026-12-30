@@ -66,12 +66,12 @@ impl OpenSettings {
     }
 
     pub fn load() -> Self {
-        crate::settings_path("whisper").and_then(|path| std::fs::read_to_string(path).ok()).map(|text| Self::decode(&text)).unwrap_or_default()
+        crate::settings_path("whisper").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map(|text| Self::decode(&text)).unwrap_or_default()
     }
 
     pub fn save(self) {
         if let Some(path) = crate::settings_path("whisper") {
-            let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, self.encode()));
+            let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, self.encode()));
         }
     }
 }
@@ -771,13 +771,13 @@ pub const SAVE_FOLDER: &str = "Whisper";
 
 /// Writes the log to `folder/<name>.txt`, or `<name>001.txt` and on when that is taken.
 pub fn save_log(folder: &Path, partner: &str, lines: &[String]) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(folder)?;
+    rustnarok_client::files::create_dir_all(folder)?;
     let safe: String = partner.chars().filter(|character| !matches!(character, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
     let path = std::iter::once(folder.join(format!("{safe}.txt")))
         .chain((1..1000).map(|number| folder.join(format!("{safe}{number:03}.txt"))))
         .find(|path| !path.exists())
         .unwrap_or_else(|| folder.join(format!("{safe}999.txt")));
-    std::fs::write(&path, lines.join("\n"))?;
+    rustnarok_client::files::write(&path, lines.join("\n"))?;
     Ok(path)
 }
 
@@ -1266,10 +1266,10 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("rustnarok-whisper-{}", std::process::id()));
         let path = save_log(&folder, "Po/ring", &["Po/ring : hi".into()]).unwrap();
         assert_eq!(path, folder.join("Poring.txt"));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Po/ring : hi");
+        assert_eq!(rustnarok_client::files::read_to_string(&path).unwrap(), "Po/ring : hi");
         assert_eq!(save_log(&folder, "Po/ring", &[]).unwrap(), folder.join("Poring001.txt"));
         assert_eq!(save_log(&folder, "Po/ring", &[]).unwrap(), folder.join("Poring002.txt"));
-        std::fs::remove_dir_all(&folder).unwrap();
+        rustnarok_client::files::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

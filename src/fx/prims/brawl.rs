@@ -5,7 +5,7 @@
 //! A shape's own age a counts from 1 at its first tick; t is the ticks since the effect started (a = t + 1 for what is made at
 //! tick 0).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::sniper::{self, arc_ribbon};
 use super::tanji::bearing;

@@ -3,7 +3,7 @@
 //!
 //! A shape's own age n counts from 1 at its first tick.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use super::tanji::bearing;

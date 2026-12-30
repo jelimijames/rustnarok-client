@@ -177,7 +177,7 @@ impl Shortcuts {
     /// Writes every row to UserKeys.lua in the save folder, which `load` reads back over the defaults.
     pub fn save(&self) {
         if let Some(path) = userkeys_path() {
-            let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, self.user_lua()));
+            let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, self.user_lua()));
         }
     }
 
@@ -259,7 +259,7 @@ impl Shortcuts {
 
     /// Reads a UserKeys.lua file and applies it.
     pub fn apply_user_file(&mut self, path: &Path) -> io::Result<()> {
-        let rows = lua::hotkey_rows(&std::fs::read_to_string(path)?)?;
+        let rows = lua::hotkey_rows(&rustnarok_client::files::read_to_string(path)?)?;
         let user: Vec<_> = rows.into_iter().filter(|row| row.user).collect();
         self.apply_user(&user);
         Ok(())
@@ -1169,9 +1169,9 @@ mod tests {
     #[test]
     fn userkeys_file_moves_inventory_to_alt_i() {
         let dir = std::env::temp_dir().join(format!("rustnarok-userkeys-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
+        let _ = rustnarok_client::files::create_dir_all(&dir);
         let path = dir.join("UserKeys.lua");
-        std::fs::write(
+        rustnarok_client::files::write(
             &path,
             r#"
             USERKEY_2 = {
@@ -1185,7 +1185,7 @@ mod tests {
         assert_eq!(shortcuts.labels()["inventory"], "Alt+I");
         let key = Key::Character(SmolStr::new("i"));
         assert_eq!(fire(&shortcuts, &key, true, false, false, false, true), Some(Action::Inventory));
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = rustnarok_client::files::remove_dir_all(dir);
     }
 
     #[test]

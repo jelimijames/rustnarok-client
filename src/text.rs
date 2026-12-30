@@ -124,7 +124,7 @@ pub fn stepped<'a>(choices: &'a [Choice], name: &str, by: isize) -> &'a str {
 fn files_in(folders: &[std::path::PathBuf]) -> Vec<String> {
     let mut files: Vec<String> = folders
         .iter()
-        .filter_map(|folder| std::fs::read_dir(folder).ok())
+        .filter_map(|folder| crate::files::read_dir(folder).ok())
         .flatten()
         .flatten()
         .map(|entry| entry.path())
@@ -146,6 +146,8 @@ fn system_font_files() -> Vec<String> {
         let windows = std::env::var_os("WINDIR").map_or_else(|| r"C:\Windows".into(), std::path::PathBuf::from).join("Fonts");
         let own = std::env::var_os("LOCALAPPDATA").map(|local| std::path::Path::new(&local).join(r"Microsoft\Windows\Fonts"));
         files_in(&std::iter::once(windows).chain(own).collect::<Vec<_>>())
+    } else if cfg!(target_arch = "wasm32") {
+        Vec::new()
     } else {
         // Fontconfig lists every font file.
         std::process::Command::new("fc-list")
@@ -163,12 +165,15 @@ struct Fallback {
 }
 
 fn read(path: &str) -> Option<fontdue::Font> {
-    fontdue::Font::from_bytes(std::fs::read(path).ok()?, fontdue::FontSettings::default()).ok()
+    fontdue::Font::from_bytes(crate::files::read(path).ok()?, fontdue::FontSettings::default()).ok()
 }
 
 /// Tahoma, then a font for what it lacks (Tahoma has no Hangul), from the system's fonts.
 fn system_fonts() -> Vec<String> {
-    if cfg!(target_os = "macos") {
+    if cfg!(target_arch = "wasm32") {
+        // The web server's own (`rustnarok-web`).
+        vec!["fonts/tahoma.ttf".into(), "fonts/malgun.ttf".into()]
+    } else if cfg!(target_os = "macos") {
         vec!["/System/Library/Fonts/Supplemental/Tahoma.ttf".into(), "/System/Library/Fonts/Supplemental/AppleGothic.ttf".into()]
     } else if cfg!(windows) {
         vec![r"C:\Windows\Fonts\tahoma.ttf".into(), r"C:\Windows\Fonts\malgun.ttf".into()]

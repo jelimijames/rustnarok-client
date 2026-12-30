@@ -2,7 +2,7 @@
 //! the map server took to answer the latest CZ_REQUEST_TIME with its ZC_NOTIFY_TIME. The client sends that at each map
 //! load and every 12 s anyway (`net::REQUEST_TIME_EVERY`), so the ping changes that often and costs no packet of its own.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct Meter {

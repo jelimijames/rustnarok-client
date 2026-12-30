@@ -2,7 +2,7 @@
 //! target: ten streaks sweeping back through it at tick 0, and a green funnel ring that opens at tick 36 (and at every
 //! third tick after it for as long as a shared counter lets it).
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{TICK, passes};
 use crate::world::Vector;

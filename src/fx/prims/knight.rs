@@ -4,7 +4,7 @@
 //!
 //! A shape's own age a counts from 1 at its first tick.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::ground::{Potion, flash_at};
 use super::passes;

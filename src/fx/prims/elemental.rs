@@ -3,7 +3,7 @@
 //!
 //! e is the ticks since the effect started; a band's own age n counts from 1 on the first tick after its prim is made.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::passes;
 use crate::render::Texture;

@@ -94,7 +94,7 @@ mod world;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use actor::{Actor, Digits, Look, SpriteSet, Timing};
 use basic_info::BasicInfo;
@@ -1063,7 +1063,7 @@ impl Snaps {
     /// As saved; a first run has only /skillsnap on.
     fn load() -> Self {
         let saved =
-            |name: &str, default: bool| settings_path(name).and_then(|path| std::fs::read_to_string(path).ok()).map_or(default, |text| text.trim() == "1");
+            |name: &str, default: bool| settings_path(name).and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map_or(default, |text| text.trim() == "1");
         Self { snap: saved("snap", false), item: saved("itemsnap", false), skill: saved("skillsnap", true) }
     }
 }
@@ -2113,7 +2113,7 @@ impl SavedView {
         if self.changed.is_some_and(|at| now.saturating_duration_since(at) >= VIEW_SAVE_AFTER) {
             self.changed = None;
             if save && let Some(path) = settings_path("camera") {
-                let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, self.text()));
+                let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, self.text()));
             }
         }
     }
@@ -3513,6 +3513,9 @@ fn login_refusal(id: &str, password: &str) -> Option<(usize, usize)> {
 
 /// The system clipboard's text up to its first line break, for a one-line box.
 fn clipboard_line() -> String {
+    #[cfg(target_arch = "wasm32")]
+    let text = rustnarok_client::web::pasted_text();
+    #[cfg(not(target_arch = "wasm32"))]
     let text = arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()).unwrap_or_default();
     text.lines().next().unwrap_or_default().chars().filter(|character| !character.is_control()).collect()
 }
@@ -3520,6 +3523,9 @@ fn clipboard_line() -> String {
 /// Puts text on the system clipboard (nothing for an empty selection).
 fn set_clipboard(text: &str) {
     if !text.is_empty() {
+        #[cfg(target_arch = "wasm32")]
+        rustnarok_client::web::copy_text(text);
+        #[cfg(not(target_arch = "wasm32"))]
         let _ = arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text.to_owned()));
     }
 }
@@ -3614,7 +3620,7 @@ fn parse_window_places(text: &str) -> HashMap<&str, ([f32; 2], bool)> {
 
 /// Whether /zoom is on (saved; off unless turned on).
 fn zoom_out_saved() -> bool {
-    settings_path("zoomout").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1")
+    settings_path("zoomout").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1")
 }
 
 /// Opens or closes the big minimap. With no overview picture, says `no_picture` and leaves it closed.
@@ -3666,16 +3672,19 @@ fn small_windows_path(character: &str) -> Option<std::path::PathBuf> {
 }
 
 fn read_small_windows(character: &str) -> String {
-    small_windows_path(character).and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default()
+    small_windows_path(character).and_then(|path| rustnarok_client::files::read_to_string(path).ok()).unwrap_or_default()
 }
 
 fn write_small_windows(character: &str, saved: &str) {
     if let Some(path) = small_windows_path(character) {
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, saved));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, saved));
     }
 }
 
 pub(crate) fn settings_path(name: &str) -> Option<std::path::PathBuf> {
+    if cfg!(target_arch = "wasm32") {
+        return Some(std::path::Path::new(rustnarok_client::files::SAVES).join(name));
+    }
     // Dev switch: another settings folder (the test harness gives each scenario a fresh one).
     if let Some(folder) = std::env::var_os("RUSTNAROK_CLIENT_SETTINGS").filter(|folder| !folder.is_empty()) {
         return Some(std::path::PathBuf::from(folder).join(name));
@@ -3693,7 +3702,7 @@ pub(crate) fn settings_path(name: &str) -> Option<std::path::PathBuf> {
 
 /// An option switch kept in its own settings file as 1 or 0 (`default` when there is none yet).
 pub(crate) fn saved_switch(name: &str, default: bool) -> bool {
-    switch_value(settings_path(name).and_then(|path| std::fs::read_to_string(path).ok()).as_deref(), default)
+    switch_value(settings_path(name).and_then(|path| rustnarok_client::files::read_to_string(path).ok()).as_deref(), default)
 }
 
 /// A switch file's text: 1 on, 0 off, anything else (or none) `default`.
@@ -3707,7 +3716,7 @@ fn switch_value(text: Option<&str>, default: bool) -> bool {
 
 pub(crate) fn save_switch(name: &str, on: bool) {
     if let Some(path) = settings_path(name) {
-        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
     }
 }
 
@@ -3717,14 +3726,14 @@ fn saved_id_path() -> Option<std::path::PathBuf> {
 }
 
 fn saved_id() -> Option<String> {
-    let id = std::fs::read_to_string(saved_id_path()?).ok()?;
+    let id = rustnarok_client::files::read_to_string(saved_id_path()?).ok()?;
     let id = id.trim();
     (!id.is_empty()).then(|| id.to_owned())
 }
 
 /// The char-server row picked last time.
 fn saved_server() -> Option<usize> {
-    std::fs::read_to_string(settings_path("saved_server")?).ok()?.trim().parse().ok()
+    rustnarok_client::files::read_to_string(settings_path("saved_server")?).ok()?.trim().parse().ok()
 }
 
 /// Keeps that row for the next login. Dev runs (`RUSTNAROK_CLIENT_LOGIN`) leave it alone, like the saved ID.
@@ -3733,15 +3742,15 @@ fn remember_server(row: usize) {
         return;
     }
     let Some(path) = settings_path("saved_server") else { return };
-    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, row.to_string()));
+    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, row.to_string()));
 }
 
 /// Keeps the ID for next time, or forgets it.
 fn remember_id(id: Option<&str>) {
     let Some(path) = saved_id_path() else { return };
     let _ = match id {
-        Some(id) => path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, id)),
-        None => std::fs::remove_file(&path),
+        Some(id) => path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(&path, id)),
+        None => rustnarok_client::files::remove_file(&path),
     };
 }
 
@@ -4530,6 +4539,14 @@ fn open_page(game: &mut Game, page: &str) {
         game.opened_page = Some(page.to_owned());
         return;
     }
+    #[cfg(target_arch = "wasm32")]
+    rustnarok_client::web::open_page(page);
+    #[cfg(not(target_arch = "wasm32"))]
+    start_browser(page);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn start_browser(page: &str) {
     // The address goes as one argument to a program that takes it as is; no shell reads it.
     let opener = if cfg!(target_os = "macos") {
         "open"
@@ -4930,7 +4947,7 @@ struct App {
     font: Font,
     proxy: EventLoopProxy<NetEvent>,
     /// The GPU being opened on a thread of its own from the start (`render::start`), until the window opens.
-    gpu_start: Option<std::thread::JoinHandle<render::Started>>,
+    gpu_start: Option<Box<dyn FnOnce() -> render::Started>>,
     gpu: Option<Gpu>,
     assets: Option<Assets>,
     scene: Scene,
@@ -5070,8 +5087,8 @@ impl App {
         let [id, password] = self.fields.clone();
         let (server, version) = self.login_server();
         set_langtype(self.connections.get(self.connection));
-        std::thread::spawn(move || {
-            let _ = proxy.send_event(NetEvent::Login(net::login(&server, version, &id, &password)));
+        net::login_off_frame(server, version, [id, password], move |answer| {
+            let _ = proxy.send_event(NetEvent::Login(answer));
         });
     }
 
@@ -5230,6 +5247,32 @@ impl App {
             Scene::Game(game) if game.dialog.is_none() && !game.storage.typing => game.chat.preedit = text,
             Scene::CharMake(make, _) => make.preedit = text,
             _ => {}
+        }
+    }
+
+    /// Whether the map's files are here to load it from: always, but in a browser, which fetches them while the loading
+    /// screen shows.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn scene_is_in(&self, _: &LoadTarget) -> bool {
+        true
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn scene_is_in(&self, target: &LoadTarget) -> bool {
+        let map = match target {
+            LoadTarget::Enter { .. } => self.entering.as_ref().map(|(_, map)| map.as_str()).unwrap_or_default(),
+            LoadTarget::Change { map, .. } => map,
+        };
+        rustnarok_client::web::scene(&map_key(map))
+    }
+
+    /// Whether what's typed goes into a field: a phone then shows its keyboard.
+    #[cfg(target_arch = "wasm32")]
+    fn takes_text(&self) -> bool {
+        match &self.scene {
+            Scene::Login | Scene::Prompt { .. } | Scene::CharMake(..) => true,
+            Scene::Game(game) => game.window_text_focused() || !game.chat.hidden && game.chat_mode.chat_line_open(),
+            _ => false,
         }
     }
 
@@ -5551,8 +5594,13 @@ impl ApplicationHandler<NetEvent> for App {
         #[cfg(target_os = "macos")]
         set_dock_icon();
         // Windows shows a window white until something is drawn in it: there it shows once it's black (below).
+        #[cfg(target_arch = "wasm32")]
+        let attributes = {
+            use winit::platform::web::WindowAttributesExtWebSys;
+            Window::default_attributes().with_canvas(Some(page_canvas())).with_prevent_default(true)
+        };
         let window = event_loop.create_window(attributes.with_visible(!cfg!(windows))).expect("create window");
-        let started = self.gpu_start.take().and_then(|thread| thread.join().ok()).unwrap_or_else(render::start);
+        let started = self.gpu_start.take().map_or_else(render::start, |started| started());
         let mut gpu = Gpu::new(Arc::new(window), started);
         // The client draws its own cursor.
         gpu.window.set_cursor_visible(false);
@@ -5565,6 +5613,8 @@ impl ApplicationHandler<NetEvent> for App {
         }
         self.assets = Some(Assets::load(&gpu, &self.grf, &self.font, &self.messages));
         self.gpu = Some(gpu);
+        #[cfg(target_arch = "wasm32")]
+        rustnarok_client::web::progress("");
 
         if let Some((id, password)) = std::env::var("RUSTNAROK_CLIENT_LOGIN").ok().as_deref().and_then(|login| login.split_once(':')) {
             self.fields = [id.into(), password.into()];
@@ -5700,14 +5750,18 @@ impl ApplicationHandler<NetEvent> for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if self.quitting {
+            #[cfg(target_arch = "wasm32")]
+            rustnarok_client::web::quit();
             return event_loop.exit();
         }
+        #[cfg(target_arch = "wasm32")]
+        rustnarok_client::web::typing(self.takes_text());
         if self.window_place.touched() {
             self.window_changed();
         }
         self.window_place.settle(Instant::now());
         // A loading screen is up: load now.
-        if self.loading.as_ref().is_some_and(|loading| loading.shown) {
+        if self.loading.as_ref().is_some_and(|loading| loading.shown && self.scene_is_in(&loading.target)) {
             match self.loading.take().unwrap().target {
                 LoadTarget::Enter { position, direction } => self.enter_map(position, direction),
                 LoadTarget::Change { map, position } => self.change_map(map, position),
@@ -5974,20 +6028,20 @@ fn set_dock_icon() {
 /// so a player can send it with a bug report. Written in every play mode: it names at most a packet ID, none of its bytes.
 pub(crate) fn log_line(text: &str) {
     if let Some(path) = settings_path("crash.log") {
-        let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+        let seconds = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_secs();
         append_crash(&path, &format!("unix time {seconds}: {text}\n"), 1 << 20);
     }
 }
 
 fn append_crash(path: &std::path::Path, text: &str, cap: u64) {
     use std::io::Write as _;
-    if path.parent().map_or(Ok(()), std::fs::create_dir_all).is_err() {
+    if path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).is_err() {
         return;
     }
-    if std::fs::metadata(path).is_ok_and(|metadata| metadata.len() > cap) {
-        let _ = std::fs::rename(path, path.with_extension("log.old"));
+    if rustnarok_client::files::metadata(path).is_ok_and(|metadata| metadata.len() > cap) {
+        let _ = rustnarok_client::files::rename(path, path.with_extension("log.old"));
     }
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut file) = rustnarok_client::files::OpenOptions::new().create(true).append(true).open(path) {
         let _ = file.write_all(text.as_bytes());
     }
 }
@@ -6002,6 +6056,28 @@ fn set_langtype(connection: Option<&rustnarok_client::clientinfo::Connection>) {
     net::set_langtype(langtype);
 }
 
+/// In a browser: opens the graphics (which it only does while it isn't held up), then starts the client on the page's canvas.
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    std::sync::LazyLock::force(&START);
+    console_error_panic_hook::set_once();
+    wasm_bindgen_futures::spawn_local(async {
+        match render::start_in(page_canvas()).await {
+            Ok(started) => run(Some(Box::new(|| started))),
+            Err(error) => rustnarok_client::web::progress(&format!("no graphics: {error}")),
+        }
+    });
+}
+
+/// The page's canvas the client draws on.
+#[cfg(target_arch = "wasm32")]
+fn page_canvas() -> web_sys::HtmlCanvasElement {
+    use wasm_bindgen::JsCast;
+    let page = web_sys::window().and_then(|window| window.document()).expect("a page");
+    page.get_element_by_id("game").and_then(|canvas| canvas.dyn_into().ok()).expect("the page's canvas")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() {
     std::sync::LazyLock::force(&START);
     // Every panic, also a caught one (a packet skipped), goes to crash.log in the settings folder with its backtrace:
@@ -6010,7 +6086,7 @@ fn main() {
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if let Some(path) = settings_path("crash.log") {
-            let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+            let seconds = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_secs();
             let thread = std::thread::current().name().unwrap_or("unnamed").to_owned();
             let text = format!("unix time {seconds}, thread {thread}: {info}\n{}\n", std::backtrace::Backtrace::force_capture());
             append_crash(&path, &text, 1 << 20);
@@ -6025,6 +6101,18 @@ fn main() {
     {
         let _ = std::env::set_current_dir(folder);
     }
+    run(gpu_start.map(|thread| Box::new(move || thread.join().unwrap_or_else(|_| render::start())) as _));
+}
+
+/// The client's data: the archives and the loose files that go before them.
+#[cfg(target_arch = "wasm32")]
+fn load_data() -> (Grf, String) {
+    (Grf::from_web(), "none".into())
+}
+
+/// The client's data, the archives and the loose files that go before them, and where those are ("none": nowhere).
+#[cfg(not(target_arch = "wasm32"))]
+fn load_data() -> (Grf, String) {
     let grf_path = std::env::var("RUSTNAROK_CLIENT_GRF").unwrap_or_else(|_| "data.grf".into());
     // A client folder's DATA.INI: the archives it lists.
     let grf = match grf_path.to_ascii_lowercase().ends_with(".ini") {
@@ -6042,6 +6130,12 @@ fn main() {
             eprintln!("{found} files from the data folder at {overlay}");
         }
     }
+    (grf, overlay)
+}
+
+/// Loads the tables, then runs the client until it's closed.
+fn run(gpu_start: Option<Box<dyn FnOnce() -> render::Started>>) {
+    let (mut grf, overlay) = load_data();
     // Before any table loads, as a Thai client's tables are in Thai; the login sets it again for the connection picked.
     let connections = rustnarok_client::clientinfo::load(&grf);
     set_langtype(connections.first());
@@ -6051,7 +6145,10 @@ fn main() {
     #[cfg(target_os = "macos")]
     winit::platform::macos::EventLoopBuilderExtMacOS::with_activate_ignoring_other_apps(&mut event_loop, !mcp::scripted());
     let event_loop = event_loop.build().expect("event loop");
+    #[cfg(not(target_arch = "wasm32"))]
     control::listen(event_loop.create_proxy());
+    #[cfg(target_arch = "wasm32")]
+    control::page::listen(event_loop.create_proxy());
     if overlay != "none" {
         addon::start(std::path::Path::new(&overlay), event_loop.create_proxy());
     }
@@ -6113,13 +6210,13 @@ fn main() {
     });
     // RUSTNAROK_CLIENT_ATTENDANCE=<file> reads the attendance check's event from that file (a scenario's own).
     let attendance = match std::env::var("RUSTNAROK_CLIENT_ATTENDANCE") {
-        Ok(path) => std::fs::read(path).and_then(lua::attendance_table),
+        Ok(path) => rustnarok_client::files::read(path).and_then(lua::attendance_table),
         Err(_) => lua::attendance(&grf),
     }
     .unwrap_or_default();
     // RUSTNAROK_CLIENT_PACKAGES=<file> reads the package boxes from that file (a scenario's own).
     let packages = match std::env::var("RUSTNAROK_CLIENT_PACKAGES") {
-        Ok(path) => std::fs::read(path).and_then(lua::package_table),
+        Ok(path) => rustnarok_client::files::read(path).and_then(lua::package_table),
         Err(_) => lua::packages(&grf),
     };
     let packages = std::rc::Rc::new(packages.unwrap_or_else(|error| {
@@ -6138,7 +6235,7 @@ fn main() {
     let saved_view = if driven {
         SavedView::harness()
     } else {
-        settings_path("camera").and_then(|path| std::fs::read_to_string(path).ok()).map_or_else(SavedView::default, |text| SavedView::parse(&text))
+        settings_path("camera").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map_or_else(SavedView::default, |text| SavedView::parse(&text))
     };
     let pc_job_names = lua::pc_job_names(&grf).unwrap_or_else(|error| {
         eprintln!("no job names: {error}");
@@ -6334,7 +6431,10 @@ fn main() {
         app.choose_connection(0);
     }
     app.play_music(None);
+    #[cfg(not(target_arch = "wasm32"))]
     event_loop.run_app(&mut app).expect("run");
+    #[cfg(target_arch = "wasm32")]
+    winit::platform::web::EventLoopExtWebSys::spawn_app(event_loop, app);
 }
 
 /// Puts the real look, plus the window's picks, on the stylist's preview.
@@ -6449,21 +6549,21 @@ mod tests {
     fn caps_the_crash_log() {
         let dir = std::env::temp_dir().join(format!("rustnarok-crash-{}", std::process::id()));
         let path = dir.join("crash.log");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = rustnarok_client::files::remove_dir_all(&dir);
         // Under the cap: entries add up in crash.log.
         append_crash(&path, "first\n", 10);
         append_crash(&path, "second\n", 10);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "first\nsecond\n");
+        assert_eq!(rustnarok_client::files::read_to_string(&path).unwrap(), "first\nsecond\n");
         // Past it: the old log moves to crash.log.old and a new one holds only the latest entry.
         append_crash(&path, "third\n", 10);
-        assert_eq!(std::fs::read_to_string(dir.join("crash.log.old")).unwrap(), "first\nsecond\n");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "third\n");
+        assert_eq!(rustnarok_client::files::read_to_string(dir.join("crash.log.old")).unwrap(), "first\nsecond\n");
+        assert_eq!(rustnarok_client::files::read_to_string(&path).unwrap(), "third\n");
         // Again: the older crash.log.old is replaced.
         append_crash(&path, "fourth fourth\n", 10);
         append_crash(&path, "fifth\n", 10);
-        assert_eq!(std::fs::read_to_string(dir.join("crash.log.old")).unwrap(), "third\nfourth fourth\n");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "fifth\n");
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(rustnarok_client::files::read_to_string(dir.join("crash.log.old")).unwrap(), "third\nfourth fourth\n");
+        assert_eq!(rustnarok_client::files::read_to_string(&path).unwrap(), "fifth\n");
+        let _ = rustnarok_client::files::remove_dir_all(&dir);
     }
 
     #[test]

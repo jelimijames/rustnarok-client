@@ -4,7 +4,7 @@
 //!
 //! A shape's count n starts below 0 and goes up one a tick: n = counter0 + t + 1 at tick t of its effect.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::first::{Square, THUNDER_CENTER};
 use super::passes;

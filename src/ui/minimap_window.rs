@@ -135,16 +135,16 @@ pub fn replace_map(text: &str, map: &str, memos: &[Memo]) -> String {
 }
 
 pub fn load_memos(path: &Path, map: &str) -> Vec<Memo> {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let text = rustnarok_client::files::read_to_string(path).unwrap_or_default();
     decode_memos(&text).into_iter().filter(|(name, _)| name == map).map(|(_, memo)| memo).collect()
 }
 
 pub fn save_memos(path: &Path, map: &str, memos: &[Memo]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        rustnarok_client::files::create_dir_all(parent)?;
     }
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    std::fs::write(path, replace_map(&text, map, memos))
+    let text = rustnarok_client::files::read_to_string(path).unwrap_or_default();
+    rustnarok_client::files::write(path, replace_map(&text, map, memos))
 }
 
 fn saved_memos(map: &str) -> Vec<Memo> {
@@ -568,8 +568,8 @@ mod tests {
     #[test]
     fn memos_save_and_load_per_map() {
         let dir = std::env::temp_dir().join(format!("rustnarok-memos-{}-{}", std::process::id(), MAP_SIDE as u32));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let _ = rustnarok_client::files::remove_dir_all(&dir);
+        rustnarok_client::files::create_dir_all(&dir).unwrap();
         let path = dir.join("memos");
         let prontera = vec![Memo { cell: [156, 180], name: "Kafra".into() }];
         save_memos(&path, "prontera", &prontera).unwrap();
@@ -582,6 +582,6 @@ mod tests {
         assert!(load_memos(&path, "prontera").is_empty());
         assert_eq!(load_memos(&path, "gef_fild03").len(), 1);
         assert!(load_memos(&path, "payon").is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = rustnarok_client::files::remove_dir_all(&dir);
     }
 }

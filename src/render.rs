@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use image::RgbaImage;
 use rustnarok_client::grf::Grf;
@@ -112,7 +112,9 @@ pub type Shade = (f32, Option<[f32; 4]>);
 pub struct Gpu {
     pub window: Arc<Window>,
     surface: wgpu::Surface<'static>,
+    /// How frames are drawn; the window's own format may lack the sRGB (`canvas_format`).
     pub config: wgpu::SurfaceConfiguration,
+    canvas_format: wgpu::TextureFormat,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
@@ -162,6 +164,20 @@ pub trait WorldPass {
 pub struct Started {
     instance: wgpu::Instance,
     opened: Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)>,
+    /// A browser's canvas gives its surface before the GPU opens.
+    surface: Option<wgpu::Surface<'static>>,
+}
+
+/// Opens the browser's graphics on the page's canvas: WebGPU, or WebGL 2 where there is none (a page that isn't on
+/// https or this machine).
+#[cfg(target_arch = "wasm32")]
+pub async fn start_in(canvas: web_sys::HtmlCanvasElement) -> Result<Started, String> {
+    let instance = wgpu::util::new_instance_with_webgpu_detection(wgpu::InstanceDescriptor::new_without_display_handle()).await;
+    let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas)).map_err(|error| error.to_string())?;
+    let options = wgpu::RequestAdapterOptions { compatible_surface: Some(&surface), ..Default::default() };
+    let adapter = instance.request_adapter(&options).await.map_err(|error| error.to_string())?;
+    let (device, queue) = adapter.request_device(&device_descriptor(&adapter)).await.map_err(|error| error.to_string())?;
+    Ok(Started { instance, opened: Some((adapter, device, queue)), surface: Some(surface) })
 }
 
 /// Opens the graphics API and the GPU it picks, for `Gpu::new`.
@@ -171,16 +187,28 @@ pub fn start() -> Started {
         let (device, queue) = pollster::block_on(adapter.request_device(&device_descriptor(&adapter))).ok()?;
         Some((adapter, device, queue))
     });
-    Started { instance, opened }
+    Started { instance, opened, surface: None }
 }
 
 fn device_descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
     wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() }
 }
 
+/// The window's size in pixels.
+fn pixels(window: &Window) -> winit::dpi::PhysicalSize<u32> {
+    #[cfg(target_arch = "wasm32")]
+    if window.inner_size().width == 0 {
+        // The browser tells the window its size only after it's made; the page's is the same.
+        use winit::platform::web::WindowExtWebSys;
+        let canvas = window.canvas().expect("the window's canvas");
+        return winit::dpi::LogicalSize::new(canvas.client_width().max(1), canvas.client_height().max(1)).to_physical(window.scale_factor());
+    }
+    window.inner_size()
+}
+
 impl Gpu {
-    pub fn new(window: Arc<Window>, Started { instance, opened }: Started) -> Self {
-        let surface = instance.create_surface(window.clone()).expect("create surface");
+    pub fn new(window: Arc<Window>, Started { instance, opened, surface }: Started) -> Self {
+        let surface = surface.unwrap_or_else(|| instance.create_surface(window.clone()).expect("create surface"));
         let (adapter, device, queue) = match opened {
             Some((adapter, device, queue)) if adapter.is_surface_supported(&surface) => (adapter, device, queue),
             // None opened, or one that can't draw into this window (another GPU drives its display): one that can.
@@ -192,7 +220,7 @@ impl Gpu {
             }
         };
 
-        let size = window.inner_size();
+        let size = pixels(&window);
         let mut config = surface.get_default_config(&adapter, size.width, size.height).expect("surface unsupported");
         // Metal keeps latency + 1 drawables, so 1 saves a window-sized one; a frame takes ~1.5 ms, well inside 8.3 ms.
         // ponytail: macOS only, where frame pacing was measured; Vulkan and DX12 count frame latency differently.
@@ -201,7 +229,12 @@ impl Gpu {
         }
         // Original assets are sRGB; keep them unchanged on screen.
         config.format = config.format.add_srgb_suffix();
-        surface.configure(&device, &config);
+        // A browser's WebGPU canvas isn't sRGB itself: it's drawn to through a view that is.
+        let canvas_format = surface.get_capabilities(&adapter).formats.into_iter().find(|&format| format == config.format).unwrap_or(config.format.remove_srgb_suffix());
+        if canvas_format != config.format {
+            config.view_formats.push(config.format);
+        }
+        surface.configure(&device, &wgpu::SurfaceConfiguration { format: canvas_format, ..config.clone() });
         crate::fit_screen([config.width, config.height], window.scale_factor());
 
         let screen_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -294,6 +327,7 @@ impl Gpu {
             window,
             surface,
             config,
+            canvas_format,
             device,
             queue,
             pipeline,
@@ -475,10 +509,10 @@ impl Gpu {
     }
 
     pub fn resize(&mut self) {
-        let size = self.window.inner_size();
+        let size = pixels(&self.window);
         self.config.width = size.width.max(1);
         self.config.height = size.height.max(1);
-        self.surface.configure(&self.device, &self.config);
+        self.surface.configure(&self.device, &wgpu::SurfaceConfiguration { format: self.canvas_format, ..self.config.clone() });
         crate::fit_screen([self.config.width, self.config.height], self.window.scale_factor());
         self.queue.write_buffer(&self.screen_buffer, 0, bytemuck::cast_slice(&screen()));
         // Text rasterized for the old size would be blurry or wasteful now.
@@ -533,7 +567,8 @@ impl Gpu {
         };
         self.occluded = false;
         let size = [self.config.width, self.config.height];
-        let encoder = self.encode(&frame.texture.create_view(&Default::default()), size, world, sprites, alphas);
+        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(self.config.format), ..Default::default() });
+        let encoder = self.encode(&view, size, world, sprites, alphas);
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
     }
@@ -796,7 +831,7 @@ fn frame_floor(window: &Window) -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use web_time::Duration;
 
     #[test]
     fn decodes_a_tga_by_its_name() {

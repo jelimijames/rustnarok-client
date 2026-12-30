@@ -1,7 +1,7 @@
 //! Water Ball (EF_WATERBALL2): one sprite ball a damage packet, swinging back over the caster's feet, arcing over the
 //! target and coming down a little past it, with a tail of twelve copies.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::TICK;
 use crate::world::Vector;

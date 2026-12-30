@@ -49,7 +49,7 @@ impl App {
                     select.selected = previous.selected;
                     select.pin_verified = previous.pin_verified;
                 } else if let Some(saved) =
-                    settings_path("char_slot").and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| text.trim().parse().ok())
+                    settings_path("char_slot").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).and_then(|text| text.trim().parse().ok())
                 {
                     // The last card picked, kept between runs (the character just played, back from the game).
                     select.selected = char_select::opening_slot(saved, select.pages());
@@ -317,7 +317,7 @@ impl App {
                     memory_trail: None,
                     minimap_view: minimap::saved_view(),
                     minimap_zoom: settings_path("minimap_zoom")
-                        .and_then(|path| std::fs::read_to_string(path).ok())
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
                         .and_then(|text| text.trim().parse::<f32>().ok())
                         .map_or(1.0, |zoom| zoom.clamp(1.0, minimap::MOST_ZOOM)),
                     navigation_route: false,
@@ -435,7 +435,7 @@ impl App {
                         let mut window = quest::QuestWindow::load();
                         window.filters = self.quest_filters.clone();
                         window.tracker =
-                            settings_path("quest_tracker").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0");
+                            settings_path("quest_tracker").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0");
                         window
                     },
                     achievement_totals: net::AchievementTotals::default(),
@@ -563,21 +563,21 @@ impl App {
                     preview_figure: None,
                     head_emblems: Vec::new(),
                     bars_drawn: Vec::new(),
-                    no_shift: settings_path("noshift").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
-                    login_notices: settings_path("loginout").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
-                    no_talk: settings_path("notalkmsg").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
-                    no_guild_talk: settings_path("notalkmsg2").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
-                    show_emblems: settings_path("emblem").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    no_shift: settings_path("noshift").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
+                    login_notices: settings_path("loginout").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    no_talk: settings_path("notalkmsg").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
+                    no_guild_talk: settings_path("notalkmsg2").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
+                    show_emblems: settings_path("emblem").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
                     gold_pc: None,
-                    show_gold_pc: settings_path("goldpc").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    show_gold_pc: settings_path("goldpc").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
                     unknown_names: HashSet::new(),
                     hover_block: None,
                     skill_sent: None,
                     right_moved: false,
                     companion_mark: None,
-                    camera_snap: settings_path("camerasnap").and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
-                    no_ctrl: settings_path("noctrl").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
-                    skill_fail: settings_path("skillfail").and_then(|path| std::fs::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    camera_snap: settings_path("camerasnap").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
+                    no_ctrl: settings_path("noctrl").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    skill_fail: settings_path("skillfail").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
                     show_miss: saved_switch("miss", true),
                     state_info: saved_switch("stateinfo", true),
                     minimap_buttons: saved_switch("minimap", true),
@@ -780,7 +780,7 @@ impl App {
         let Some(gpu) = &self.gpu else { return };
         let image = (!self.loading_images.is_empty()).then(|| {
             let pick =
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().subsec_nanos() as usize % self.loading_images.len();
+                web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().subsec_nanos() as usize % self.loading_images.len();
             gpu.try_load_texture(&self.grf, &self.loading_images[pick], true).ok()
         });
         self.loading = Some(Loading { image: image.flatten(), shown: false, target });

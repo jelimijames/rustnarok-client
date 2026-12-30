@@ -1185,7 +1185,7 @@ impl Game {
         }
         if places != self.saved_places {
             if let Some(path) = settings_path("windows") {
-                let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, &places));
+                let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, &places));
             }
             self.saved_places = places;
         }
@@ -1239,7 +1239,7 @@ impl Game {
         if control::driven() {
             return;
         }
-        let Some(text) = settings_path("windows").and_then(|path| std::fs::read_to_string(path).ok()) else { return };
+        let Some(text) = settings_path("windows").and_then(|path| rustnarok_client::files::read_to_string(path).ok()) else { return };
         let saved = parse_window_places(&text);
         for (name, frame) in self.panel_frames() {
             if let Some(&(position, minimized)) = saved.get(name) {
@@ -1356,7 +1356,7 @@ impl Game {
         }
         let (address, auth) = self.booking_web.clone();
         let answers = self.booking_answers.0.clone();
-        std::thread::spawn(move || {
+        rustnarok_client::files::off_frame(move || {
             let reply = booking::send(&address, &auth, &request);
             let _ = answers.send((request, reply));
         });
@@ -2712,7 +2712,7 @@ impl Game {
             // Some servers keep emblems on their web server instead: ask there too, off the frame.
             let (address, auth) = self.booking_web.clone();
             let answers = self.web_emblems.0.clone();
-            std::thread::spawn(move || {
+            rustnarok_client::files::off_frame(move || {
                 let _ = answers.send((guild, version, guild::download_emblem(&address, &auth, guild)));
             });
         }
@@ -2723,7 +2723,7 @@ impl Game {
     pub(crate) fn upload_emblem(&mut self, row: usize) {
         let (Some(guild), Some(name)) = (&self.guild, self.guild_window.emblem_files.get(row)) else { return };
         let Some(kind) = guild::image_type(name) else { return };
-        let Ok(file) = std::fs::read(std::path::Path::new(guild::EMBLEM_FOLDER).join(name)) else { return };
+        let Ok(file) = rustnarok_client::files::read(std::path::Path::new(guild::EMBLEM_FOLDER).join(name)) else { return };
         if let Some(refused) = guild::emblem_refusal(&file, kind) {
             self.question_box = Some(BoxQuestion::Notice(refused));
         } else if self.emblem_upload.is_some() {
@@ -2732,7 +2732,9 @@ impl Game {
             let (address, auth, guild) = (self.booking_web.0.clone(), self.booking_web.1.clone(), guild.id);
             let (answer, answers) = std::sync::mpsc::channel();
             self.emblem_upload = Some(answers);
-            std::thread::spawn(move || answer.send(guild::upload_emblem(&address, &auth, guild, file, kind)));
+            rustnarok_client::files::off_frame(move || {
+                let _ = answer.send(guild::upload_emblem(&address, &auth, guild, file, kind));
+            });
         }
     }
 
@@ -3176,8 +3178,8 @@ impl Game {
                     if let Some(path) = settings_path("goldpc") {
                         let _ = path
                             .parent()
-                            .map_or(Ok(()), std::fs::create_dir_all)
-                            .and_then(|()| std::fs::write(path, if self.show_gold_pc { "1" } else { "0" }));
+                            .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                            .and_then(|()| rustnarok_client::files::write(path, if self.show_gold_pc { "1" } else { "0" }));
                     }
                 }
                 Ok(())
@@ -3240,7 +3242,7 @@ impl Game {
             chat::Command::Camera => {
                 self.camera_snap = !self.camera_snap;
                 if let Some(path) = settings_path("camerasnap") {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.camera_snap { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.camera_snap { "1" } else { "0" }));
                 }
                 self.option_said(messages, "camera", self.camera_snap);
                 Ok(())
@@ -3248,7 +3250,7 @@ impl Game {
             chat::Command::Zoom => {
                 let on = !self.camera_goal.zoom_out;
                 if let Some(path) = settings_path("zoomout") {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.camera_goal.zoom_out = on;
                 let distance = self.camera_goal.distance();
@@ -3259,7 +3261,7 @@ impl Game {
             chat::Command::NoCtrl => {
                 self.no_ctrl = !self.no_ctrl;
                 if let Some(path) = settings_path("noctrl") {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.no_ctrl { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.no_ctrl { "1" } else { "0" }));
                 }
                 self.option_said(messages, "noctrl", self.no_ctrl);
                 Ok(())
@@ -3267,7 +3269,7 @@ impl Game {
             chat::Command::SkillFail => {
                 self.skill_fail = !self.skill_fail;
                 if let Some(path) = settings_path("skillfail") {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.skill_fail { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.skill_fail { "1" } else { "0" }));
                 }
                 self.option_said(messages, "skillfail", self.skill_fail);
                 Ok(())
@@ -3281,7 +3283,7 @@ impl Game {
                 self.show_emblems = !self.show_emblems;
                 if let Some(path) = settings_path("emblem") {
                     let _ =
-                        path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.show_emblems { "1" } else { "0" }));
+                        path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.show_emblems { "1" } else { "0" }));
                 }
                 self.option_said(messages, "emblem", self.show_emblems);
                 Ok(())
@@ -3294,7 +3296,7 @@ impl Game {
             chat::Command::NoShift => {
                 self.no_shift = !self.no_shift;
                 if let Some(path) = settings_path("noshift") {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if self.no_shift { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.no_shift { "1" } else { "0" }));
                 }
                 self.option_said(messages, "noshift", self.no_shift);
                 Ok(())
@@ -3307,7 +3309,7 @@ impl Game {
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.option_said(messages, name, on);
                 Ok(())
@@ -3324,7 +3326,7 @@ impl Game {
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.option_said(messages, name, on);
                 Ok(())
@@ -3338,7 +3340,7 @@ impl Game {
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {
-                    let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, if on { "1" } else { "0" }));
+                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.option_said(messages, name, on);
                 Ok(())
@@ -5935,9 +5937,9 @@ mod tests {
         };
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui");
         let mut found = Vec::new();
-        for entry in std::fs::read_dir(folder).unwrap() {
+        for entry in rustnarok_client::files::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = rustnarok_client::files::read_to_string(&path) else { continue };
             let fields = text.lines().filter(|line| is_frame(line)).count();
             if fields > 0 {
                 found.push((path.file_stem().unwrap().to_string_lossy().into_owned(), fields));
@@ -6053,7 +6055,7 @@ mod tests {
         units.get_mut(&1).unwrap().stop_at([12, 10]);
         assert!(blocked_cells(&units, &skill_units, now).contains(&[12, 10]));
         // A dead one still blocks while it fades.
-        units.get_mut(&1).unwrap().remove_at = Some(now + std::time::Duration::from_secs(1));
+        units.get_mut(&1).unwrap().remove_at = Some(now + web_time::Duration::from_secs(1));
         assert!(blocked_cells(&units, &skill_units, now).contains(&[12, 10]));
         // An Ice Wall blocks its cell; a dummy unit (0x86), Safety Wall (0x7e), Pneuma (0x85) and a trap (0x8a) don't.
         let mut skill_units = HashMap::new();
@@ -6077,7 +6079,7 @@ mod tests {
         let mut player = Actor::new("Me".into(), None, [10, 10], 0, 150);
         player.step_ms = 150.0;
         player.walk_from([10, 10], [8, 8], vec![[11, 10], [12, 11]], start, start, false);
-        let at = |ms: u64| start + std::time::Duration::from_millis(ms);
+        let at = |ms: u64| start + web_time::Duration::from_millis(ms);
         player.update(at(100));
         assert_eq!(actor::drawn_cell(player.position(at(100))), [11, 10]);
         player.update(at(300));

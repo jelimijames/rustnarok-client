@@ -3,7 +3,7 @@
 //! (ZC_CLOSE_MACRO_DETECTOR): it takes every key and click while it's up.
 
 use std::io::Read;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use image::RgbaImage;
 use rustnarok_client::text::Font;

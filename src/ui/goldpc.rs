@@ -2,7 +2,7 @@
 //! point and the points so far by a coin. It has no frame and doesn't move; /goldpc shows or hides it, and a click asks
 //! the server for its Gold PC Cafe NPC.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::text::Font;
@@ -130,7 +130,7 @@ impl GoldPc {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use web_time::Duration;
 
     use super::*;
 

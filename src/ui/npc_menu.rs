@@ -2,7 +2,7 @@
 //! Cancel at its bottom right. The Warp Portal and Teleport list is the same box with a heading, always four rows, at
 //! a place of its own.
 
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use rustnarok_client::grf::Grf;
 use rustnarok_client::text::Font;

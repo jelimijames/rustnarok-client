@@ -759,7 +759,21 @@ pub fn skins() -> &'static [String] {
 }
 
 fn skins_in(root: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(root)
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut names: Vec<String> =
+            rustnarok_client::web::listing(&root.to_string_lossy()).lines().filter_map(|file| Some(file.split_once('/')?.0.to_owned())).collect();
+        names.sort_by_key(|name| name.to_lowercase());
+        names.dedup();
+        return names;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    folders_in(root)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn folders_in(root: &Path) -> Vec<String> {
+    let mut names: Vec<String> = rustnarok_client::files::read_dir(root)
         .into_iter()
         .flatten()
         .flatten()
@@ -1039,11 +1053,11 @@ mod tests {
     fn the_skin_box_lists_the_skins_and_picks_one() {
         let root = std::env::temp_dir().join(format!("rustnarok-skins-{}", std::process::id()));
         for name in ["Spring", "Autumn", "dusk"] {
-            std::fs::create_dir_all(root.join(name)).unwrap();
+            rustnarok_client::files::create_dir_all(root.join(name)).unwrap();
         }
-        std::fs::write(root.join("colorchip.bmp"), b"not a skin").unwrap();
+        rustnarok_client::files::write(root.join("colorchip.bmp"), b"not a skin").unwrap();
         let found = skins_in(&root);
-        std::fs::remove_dir_all(&root).unwrap();
+        rustnarok_client::files::remove_dir_all(&root).unwrap();
         assert_eq!(found, ["Autumn", "dusk", "Spring"]);
         assert!(skins_in(&root).is_empty(), "no Skin folder, no skins");
 
