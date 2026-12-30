@@ -92,6 +92,13 @@ pub enum Hit {
     Window,
 }
 
+impl Hit {
+    /// The slot hit, if one was.
+    pub fn slot(self) -> Option<usize> {
+        if let Self::Slot(slot) = self { Some(slot) } else { None }
+    }
+}
+
 pub struct Hotkeys {
     pub frame: Frame,
     /// The bar showing's four rows of nine (the server's tab `tab`), then hotbar 1's two quick slots whichever shows.
@@ -193,6 +200,11 @@ impl Hotkeys {
         }
         self.frame.position[0] = clear;
         true
+    }
+
+    /// The key index of quick slot `at`.
+    pub fn quick(&self, at: usize) -> usize {
+        QUICK[at]
     }
 
     /// The server's tab of the bar showing: 0 for hotbar 1, 1 for hotbar 2.

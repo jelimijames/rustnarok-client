@@ -605,6 +605,7 @@ impl App {
                     passive_tree: passive_tree::Window::default(),
                     helper,
                     helper_window: helper_window::Window::default(),
+                    pad: touch::Pad::default(),
                     memorial: memorial::Window::default(),
                     memorial_asked: false,
                     storage_log: None,

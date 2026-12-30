@@ -397,6 +397,10 @@ impl Frame {
         self.position = refitted(self.position, self.width, old, new);
     }
 
+    pub fn width(&self) -> f32 {
+        self.width
+    }
+
     /// A window whose width changes (the skill window's two views).
     pub fn set_width(&mut self, width: f32) {
         self.width = width;

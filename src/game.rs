@@ -94,6 +94,11 @@ pub(crate) enum Top {
     CashShopButton,
     /// The hunting helper's button and the strip under it.
     HelperButton,
+    /// The touch controls, and their sheet of windows.
+    TouchPad,
+    TouchSheet,
+    /// Their menu button, over the windows it shuts.
+    TouchMenu,
     ConfirmDeal,
     MakingMaterial,
     ItemMerge,
@@ -412,18 +417,21 @@ impl Game {
         if self.player.sitting || self.player.option & 0x2 != 0 || self.world_locked() {
             return;
         }
+        if let Some(target) = cycled(self.monsters_near(), self.attack.as_ref().map(|attack| attack.target), rows) {
+            self.start_attack(target, true, messages, Instant::now());
+        }
+    }
+
+    /// The monsters within 15 cells that can be attacked, with how far off they are.
+    pub(crate) fn monsters_near(&self) -> Vec<(i32, u32)> {
         let me = self.player.cell;
         let dist = |cell: [i32; 2]| (cell[0] - me[0]).abs().max((cell[1] - me[1]).abs());
-        let near = self
-            .units
+        self.units
             .iter()
             .filter(|(_, unit)| unit.kind == MONSTER && unit.vanish.is_none() && unit.remove_at.is_none() && !unit.hidden && !unit.dead)
             .map(|(&id, unit)| (dist(unit.cell), id))
             .filter(|&(dist, _)| dist <= 15)
-            .collect();
-        if let Some(target) = cycled(near, self.attack.as_ref().map(|attack| attack.target), rows) {
-            self.start_attack(target, true, messages, Instant::now());
-        }
+            .collect()
     }
 
     /// An attack on `target` as clicked: fast or slow, and whether it's a skill unit on the ground.
@@ -877,6 +885,8 @@ impl Game {
             party::DialogKind::Invite => PartyInviteName,
         });
         let hits = [
+            self.pad.sheet_hit(cursor).map(|_| Top::TouchSheet),
+            (self.pad.hit(cursor) == Some(touch::Key::Menu)).then_some(Top::TouchMenu),
             // Drawn after every layer.
             (self.slot.is_some() && contains(taming::place(screen()), taming::SIZE, cursor)).then_some(Top::Slot),
             esc(WorldMap, self.world_map.is_some()),
@@ -953,6 +963,7 @@ impl Game {
             roulette::icon_hit(cursor).then_some(Top::RouletteIcon),
             self.cashshop_button_at(cursor).then_some(Top::CashShopButton),
             helper_window::quick(self.helper.mode, cursor).map(|_| Top::HelperButton),
+            self.pad.hit(cursor).map(|_| Top::TouchPad),
             self.gold_pc.as_ref().is_some_and(|window| window.covers(cursor)).then_some(Top::GoldPc),
             esc(Achievements, self.achievement_window.covers(cursor)),
             esc(Quests, self.quest_window.covers(cursor)),
@@ -3516,7 +3527,6 @@ impl Game {
     pub(crate) fn toggle_passive_tree(&mut self) {
         if self.passive_tree.frame.open {
             self.passive_tree.close();
-            self.helper_window.close();
         } else {
             self.passive_tree.show();
             let _ = self.session.chat(&self.me.name, "@tree ui");
@@ -3594,6 +3604,7 @@ impl Game {
         self.basic_info.menu_open = false;
         self.equipment.swapping = false;
         self.passive_tree.close();
+        self.helper_window.close();
         self.close_macro_window();
         self.emotion_list = None;
         self.world_map = None;

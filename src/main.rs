@@ -66,6 +66,7 @@ mod control;
 mod draw;
 mod emotion;
 mod events;
+mod fingers;
 mod game;
 use game::Top;
 mod hd;
@@ -151,7 +152,9 @@ pub fn set_ui_rows(rows: Option<f32>) {
 /// never under the display's own scale (a window too small for the size is as without it) nor over what 1024×768 fits at.
 fn canvas([width, height]: [u32; 2], scale_factor: f64, rows: Option<f32>) -> ([f32; 2], f32) {
     let [width, height] = [width.max(1) as f32, height.max(1) as f32];
-    let most = (width / 1024.0).min(height / 768.0);
+    // The touch controls' canvas is smaller than the classic window.
+    let least = rows.map_or(768.0, |rows| rows.min(768.0));
+    let most = (width / (least * 4.0 / 3.0)).min(height / least);
     let own = most.min(scale_factor.round().max(1.0) as f32);
     let scale = rows.map_or(own, |rows| (width / (rows * 4.0 / 3.0)).min(height / rows).clamp(own, most));
     // ponytail: the nudge keeps 1000 / (1000 / 1024) from flooring to 1023.
@@ -1645,6 +1648,7 @@ struct Game {
     /// The hunting helper, and its window.
     helper: helper::Helper,
     helper_window: helper_window::Window,
+    pad: touch::Pad,
     /// The memorial dungeon, and whether Destroy is asking yes or no.
     memorial: memorial::Window,
     memorial_asked: bool,
@@ -1961,6 +1965,25 @@ impl CameraGoal {
                 self.yaw = self.yaw.clamp(table.yaw[0], table.yaw[1]);
             } else if self.indoor {
                 self.yaw = self.yaw.clamp(YAW_RANGE_INDOOR[0], YAW_RANGE_INDOOR[1]);
+            }
+        }
+    }
+
+    /// Two fingers moved (`touch::pinch`): turned, tilted, and went `apart` pixels, which brings the camera closer.
+    fn fingers(&mut self, turn: f32, tilt: f32, apart: f32) {
+        self.steer(turn, 0.0, false, false, false);
+        let [low, high] = self.pitch_limits(false);
+        self.pitch = (self.pitch + tilt / 4.0).clamp(low, high);
+        self.set_distance(self.distance() - apart / 2.0);
+    }
+
+    /// The turn, the tilt and the distance the game starts with.
+    fn straighten(&mut self) {
+        if self.limits.is_none() {
+            self.zoom = ZOOM;
+            self.pitch = PITCH_RESET;
+            if !self.indoor {
+                self.yaw = (self.yaw / 360.0).round() * 360.0;
             }
         }
     }
@@ -4925,6 +4948,7 @@ struct App {
     tab_held: bool,
     /// Extras' WASD walking: which of W, A, S, D are held (`input::wasd_key`).
     wasd_held: [bool; 4],
+    fingers: touch::Fingers,
     /// Extras' WASD walking: the last key went (let go, the window or a text box took it), so the walk stops on the
     /// cell its step under way enters once a walk may go out (`wasd_stops`).
     wasd_stop: bool,
@@ -5598,8 +5622,15 @@ impl ApplicationHandler<NetEvent> for App {
             WindowEvent::CursorMoved { position, .. } => {
                 let [left, top, width, height] = render::viewport([gpu.config.width, gpu.config.height]);
                 gpu.window.request_redraw();
+                self.fingers.last = false;
                 self.cursor = [(position.x as f32 - left) * screen()[0] / width, (position.y as f32 - top) * screen()[1] / height];
                 self.pointer_moved();
+            }
+            WindowEvent::Touch(touch) => {
+                let [left, top, width, height] = render::viewport([gpu.config.width, gpu.config.height]);
+                gpu.window.request_redraw();
+                let at = [(touch.location.x as f32 - left) * screen()[0] / width, (touch.location.y as f32 - top) * screen()[1] / height];
+                self.finger(event_loop, touch.id, touch.phase, at);
             }
             WindowEvent::MouseInput { state, button: MouseButton::Right, .. } => {
                 gpu.window.request_redraw();
@@ -5690,6 +5721,7 @@ impl ApplicationHandler<NetEvent> for App {
             }
         }
         self.auto_input(event_loop);
+        self.hold_fingers(Instant::now());
         self.read_button();
         // The char server hears from the client every 12 s at character select and creation.
         if let Some(session) = &mut self.char_session
@@ -5751,7 +5783,8 @@ impl ApplicationHandler<NetEvent> for App {
                         game.send_walk(cell, now);
                     }
                 }
-                let wasd = wasd_toward(self.wasd_held).filter(|_| !game.clicks_held()).and_then(|toward| game.screen_step(toward));
+                let wasd =
+                    wasd_toward(self.wasd_held).or_else(|| game.pad.toward()).filter(|_| !game.clicks_held()).and_then(|toward| game.screen_step(toward));
                 if follows_pointer(game.walk_held || wasd.is_some(), game.pending.is_some() || game.attack.is_some(), game.last_walk_try, whole_ms(now))
                     && !game.world_locked()
                     && let Some(assets) = &self.assets
@@ -6239,6 +6272,7 @@ fn main() {
         quitting: false,
         tab_held: false,
         wasd_held: [false; 4],
+        fingers: touch::Fingers::default(),
         wasd_stop: false,
         last_key: None,
         returned: false,

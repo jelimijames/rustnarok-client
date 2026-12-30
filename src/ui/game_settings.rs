@@ -100,9 +100,10 @@ const SWITCHES: [(Worded, Worded); 6] = [
     ((4164, "Extended damage"), (usize::MAX, "Big damage in thousands (K) or millions (M)")),
     ((usize::MAX, "HD-2D effects"), (usize::MAX, "Effects glow, light the ground and throw sparks")),
 ];
-/// The Control page's row, laid out as the Effect page's: the game's Quick Slots (TT_QUICK_SLOT_ON_OFF, on at first),
+/// The Control page's rows, laid out as the Effect page's: the game's Quick Slots (TT_QUICK_SLOT_ON_OFF, on at first),
 /// the quick slot window. Its words are ours; the game's come from GameSettings.lub, which this data lacks.
-const CONTROL_ROWS: [(&str, &str); 1] = [("Quick Slots", "The two quick slots in a window of their own")];
+const CONTROL_ROWS: [(&str, &str); 2] =
+    [("Quick Slots", "The two quick slots in a window of their own"), ("Touch controls", "A stick, big buttons and a menu for playing with the fingers")];
 /// The Extras page's rows, laid out as the Effect page's: title and description (`extras`, `extra`).
 const EXTRA_ROWS: [(&str, &str); 12] = [
     ("Monster HP", "A hurt monster's HP in numbers under its bar"),
@@ -446,8 +447,9 @@ impl GameSettings {
                 sound.on[row] = !sound.on[row];
                 Some(Action::Sound)
             }
-            Hit::Switch(_) if self.tab == CONTROL => {
-                graphics.quick_slot = !graphics.quick_slot;
+            Hit::Switch(row) if self.tab == CONTROL => {
+                let on = if row == 0 { &mut graphics.quick_slot } else { &mut graphics.touch_ui };
+                *on = !*on;
                 Some(Action::Graphics)
             }
             Hit::Switch(row) if self.tab == EXTRAS => {
@@ -644,7 +646,11 @@ impl GameSettings {
                         let title = |title| worded(title).trim_end_matches(" ON").to_owned();
                         SWITCHES.iter().enumerate().map(|(row, &(title_id, text))| (title(title_id), worded(text), switch_on(graphics, row))).collect()
                     }
-                    CONTROL => CONTROL_ROWS.iter().map(|&(title, text)| (title.to_owned(), text.to_owned(), graphics.quick_slot)).collect(),
+                    CONTROL => CONTROL_ROWS
+                        .iter()
+                        .zip([graphics.quick_slot, graphics.touch_ui])
+                        .map(|(&(title, text), on)| (title.to_owned(), text.to_owned(), on))
+                        .collect(),
                     _ => EXTRA_ROWS.iter().zip(extras(graphics)).map(|(&(title, text), on)| (title.to_owned(), text.to_owned(), on)).collect(),
                 };
                 // Each row on its line: Extras' as scrolled, narrower by the scroll bar.
@@ -948,7 +954,8 @@ mod tests {
         let corner = window.frame.position;
         let at = |local: [f32; 2]| [corner[0] + local[0], corner[1] + local[1]];
         assert_eq!(window.hit(at([12.0, PAGE_TOP + 1.0 + 8.0])), Some(Hit::Switch(0)));
-        assert_eq!(window.hit(at([12.0, PAGE_TOP + 1.0 + ROW + 8.0])), Some(Hit::Window), "one row only");
+        assert_eq!(window.hit(at([12.0, PAGE_TOP + 1.0 + ROW + 8.0])), Some(Hit::Switch(1)));
+        assert_eq!(window.hit(at([12.0, PAGE_TOP + 1.0 + 2.0 * ROW + 8.0])), Some(Hit::Window), "two rows only");
         assert_eq!(window.click(Hit::Switch(0), &mut sound, &mut graphics), Some(Action::Graphics));
         assert!(!graphics.quick_slot);
         assert_eq!(graphics, GraphicsSettings { quick_slot: false, ..GraphicsSettings::default() }, "nothing else moved");

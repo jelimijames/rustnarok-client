@@ -90,9 +90,16 @@ impl App {
         }
         // The Extras' UI scale, switched or set to another size (or Reset), refits the canvas from this frame on: the
         // pointer stays where it is in the window, and the game's windows by the edges they were at.
-        if ui_rows() != self.graphics.ui_rows() {
+        // The touch controls have a canvas of their own in the game.
+        self.follow_touch();
+        let rows = match &mut self.scene {
+            _ if !self.graphics.touch_ui => self.graphics.ui_rows(),
+            Scene::Game(game) => Some(game.touch_rows()),
+            _ => Some(768.0),
+        };
+        if ui_rows() != rows {
             let (old, scale, pointer) = (screen(), screen_scale(), self.cursor);
-            set_ui_rows(self.graphics.ui_rows());
+            set_ui_rows(rows);
             if let Some(gpu) = &mut self.gpu {
                 gpu.resize();
             }
@@ -100,6 +107,11 @@ impl App {
             if let Scene::Game(game) = &mut self.scene {
                 game.refit_windows(old, screen(), [pointer, self.cursor]);
             }
+        }
+        if let Scene::Game(game) = &mut self.scene
+            && self.graphics.touch_ui
+        {
+            game.lay_out();
         }
         if self.loading.is_some() {
             return self.draw_loading(event_loop);
@@ -373,6 +385,7 @@ impl App {
         game.passive_tree.prepare(gpu, (grf, skill_info), font, pointer.0, on_tree);
         game.helper_sheet();
         game.helper_window.prepare((gpu, grf), &game.helper.settings, skill_info, items);
+        game.pad.prepare(gpu, game.chat.lines.last().map(|(line, ..)| line.as_str()), control::now());
 
         // The map's moving RSM 2 models, posed for now.
         game.world.animate(gpu, now);
@@ -2671,6 +2684,24 @@ impl App {
             (game.helper.doing(), &game.helper.tally()),
             pointer.0,
         );
+        for (top, menu) in [(Top::TouchPad, false), (Top::TouchMenu, true)] {
+            game.pad.draw(
+                shop_layer.window_of(top),
+                icons,
+                items,
+                skill_info,
+                &game.inventory.items,
+                &game.hotkeys,
+                font,
+                &cooling,
+                game.chat.hidden.then_some(&game.chat.lines[..]),
+                game.closes_something(),
+                game.targeting.is_some(),
+                menu,
+                control::now(),
+            );
+        }
+        game.pad.draw_sheet(shop_layer.window_of(Top::TouchSheet), &assets.chrome, font, pointer.0);
         roulette::draw_icon(shop_layer.window_of(Top::RouletteIcon), &mut tooltip, &assets.chrome, &assets.roulette, font, messages, pointer.0);
         if let Some(window) = &game.gold_pc {
             window.draw(shop_layer.window_of(Top::GoldPc), &mut tooltip, &assets.chrome, &assets.gold_pc, font, messages, pointer.0, control::now());
@@ -3272,6 +3303,23 @@ impl App {
             let picked = game.navi_window.as_ref().and_then(navi_window::Window::picked).map(|place| place.map.as_str()).or(target);
             world_map.draw(&mut world_layer, &assets.chrome, font, &worlds.0, map_names, &map_key(&game.map), pointer.0, target, picked);
         }
+        if game.world_map.is_some() {
+            game.pad.draw(
+                world_layer.window_of(Top::TouchMenu),
+                icons,
+                items,
+                skill_info,
+                &game.inventory.items,
+                &game.hotkeys,
+                font,
+                &cooling,
+                game.chat.hidden.then_some(&game.chat.lines[..]),
+                game.closes_something(),
+                game.targeting.is_some(),
+                true,
+                control::now(),
+            );
+        }
         game.dialog_links = dialog_links;
         let mut minimap_layer = Layer::of(Top::Esc(W::Minimap));
         let mut minimap_tooltip = Layer::over();
@@ -3382,7 +3430,10 @@ impl App {
         let pitcher = game.targeting.is_some_and(|(id, _)| id == POTION_PITCHER);
         game.cursor_at = snap_point(under, aiming_unit, pitcher, game.snaps).unwrap_or(pointer.0);
         cursor_look.press(pointer.1);
-        sprites.extend(cursor_look.draw(gpu, font, game.cursor_at, game.targeting.map(|(_, level)| level)));
+        // A finger needs no cursor.
+        if !self.fingers.last {
+            sprites.extend(cursor_look.draw(gpu, font, game.cursor_at, game.targeting.map(|(_, level)| level)));
+        }
 
         // With /effect off, effects still play on, unseen but for the force-drawn ones, and their sounds are still heard.
         let effects_on = self.graphics.effects_on;

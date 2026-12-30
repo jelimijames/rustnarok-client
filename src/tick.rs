@@ -9,7 +9,7 @@ impl App {
         let Scene::Game(game) = &mut self.scene else { return };
         let (grf, messages, audio) = (&self.grf, &self.messages, &mut self.audio);
         // The quick slot window shows while the Control tab's Quick Slots switch is on.
-        game.hotkeys.quick_window.open = self.graphics.quick_slot;
+        game.hotkeys.quick_window.open = self.graphics.quick_slot && !self.graphics.touch_ui;
         // A window that opened goes to the front of the Esc order the frame it shows, as the game puts it there when made.
         game.sync_esc();
         // Names go out one a frame each, as the game asks them: a burst can get a client dropped by a server.

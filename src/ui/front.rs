@@ -21,12 +21,14 @@ pub enum Place {
 pub fn place(top: Top) -> Place {
     use WindowId::*;
     match top {
-        Top::Slot | Top::GuildReason | Top::TradeAsked | Top::BookingAsked | Top::SpecialPopup => Place::Over,
+        Top::Slot | Top::TouchSheet | Top::TouchMenu | Top::GuildReason | Top::TradeAsked | Top::BookingAsked | Top::SpecialPopup => Place::Over,
         Top::Esc(
             WorldMap | Menu | Notice | PartyAsked | SaveAsked | MemorialAsked | PackageAsked | SkillApplyAsked | Amount | PartyInvite | AdoptAsked | QueueAsked
             | FriendAsked | DismissAsked | HomunculusAsked | LeaderAsked | BindAsked | ExpansionAsked | PetAsked | GuildInvite | GuildAsked | CashShopBuy,
         ) => Place::Over,
-        Top::SmallMinimap | Top::QuestIcon | Top::LevelUp | Top::RouletteIcon | Top::GoldPc | Top::CashShopButton | Top::HelperButton => Place::Under,
+        Top::SmallMinimap | Top::QuestIcon | Top::LevelUp | Top::RouletteIcon | Top::GoldPc | Top::CashShopButton | Top::HelperButton | Top::TouchPad => {
+            Place::Under
+        }
         Top::Esc(MailWrite | MailRead) => Place::Window(Top::Esc(Mailbox)),
         Top::Esc(PartyCreate | PartyInviteName) => Place::Window(Top::Esc(PartySetup)),
         Top::PartyHp(_) => Place::Window(Top::PartyHp(0)),

@@ -849,6 +849,11 @@ impl App {
                     helper_window::Asks::Start(mode) => helper::set_mode(game, mode, ""),
                 }
             }
+            Scene::Game(game) if on(Top::TouchSheet) => {
+                if let Some(hit) = game.pad.sheet_hit(cursor) {
+                    self.sheet_tap(hit);
+                }
+            }
             Scene::Game(game) if on(Top::HelperButton) => match helper_window::quick(game.helper.mode, cursor) {
                 Some(helper_window::Quick::Open) => {
                     game.helper_window.toggle();
@@ -2034,6 +2039,7 @@ impl App {
     pub(crate) fn pointer_moved(&mut self) {
         if let Scene::Game(game) = &mut self.scene {
             let cursor = self.cursor;
+            game.pad.moved(touch::MOUSE, cursor);
             if let Some((_, from, moved)) = &mut game.press_mark {
                 *moved |= left_pixel(*from, cursor);
             }
@@ -2827,6 +2833,9 @@ impl App {
     }
 
     pub(crate) fn left_button(&mut self, event_loop: &ActiveEventLoop, state: ElementState) {
+        if self.mouse_on_pad(state) {
+            return;
+        }
         self.mouse_down = state == ElementState::Pressed;
         if let Scene::Game(game) = &mut self.scene
             && state == ElementState::Released
@@ -2855,7 +2864,7 @@ impl App {
                 let item = game.dragging.take();
                 // An item, a skill or a hotkey let go over a hotkey slot goes there (`hotkeys::drop_on`).
                 if let Some((dragged, _, true)) = item
-                    && let Some(hotkeys::Hit::Slot(slot)) = game.hotkeys.hit(self.cursor)
+                    && let Some(slot) = game.hotkeys.hit(self.cursor).and_then(hotkeys::Hit::slot).or_else(|| game.pad.slot_at(self.cursor, &game.hotkeys))
                 {
                     let key = match dragged {
                         Dragged::Hotkey(from) if from != slot => game.hotkeys.keys[from],
@@ -3228,7 +3237,7 @@ impl App {
             // button is held.
             WorldClick::Attack(id) => {
                 let homunculus = game.units.get(&id).is_some_and(|actor| actor.kind == HOMUNCULUS);
-                game.start_attack(id, ctrl || game.no_ctrl || homunculus, &self.messages, now);
+                game.start_attack(id, ctrl || game.no_ctrl || game.pad.on || homunculus, &self.messages, now);
             }
             WorldClick::Talk(id) => game.talk_to(id, &self.messages),
             // Held, the button follows the pointer again once the item is picked up.

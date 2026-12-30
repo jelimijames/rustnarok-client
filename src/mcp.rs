@@ -56,6 +56,7 @@ fn describe(command: &Command) -> Option<String> {
             format!("click cell {x},{y}{side}{times}{mods}")
         }
         Command::Drag { from, to, .. } => format!("drag {} -> {}", at(&from[0], &from[1]), at(&to[0], &to[1])),
+        Command::Touch { id, phase, x, y } => format!("finger {id} {phase} at {x}, {y}"),
         Command::Wheel { x, y, rows, .. } => format!("wheel {} {rows}", at(x, y)),
         Command::Key { key, .. } => format!("key {key}"),
         Command::Type { text } => format!("type {text}"),

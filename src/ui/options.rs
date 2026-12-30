@@ -68,6 +68,8 @@ pub struct GraphicsSettings {
     pub navi_icons: u8,
     /// How large the UI scale makes the interface: one of `UI_SIZES`, the classic 768 rows (the largest) at first.
     pub ui_size: u16,
+    /// The touch controls (`crate::touch`); the first finger on the screen turns them on.
+    pub touch_ui: bool,
     /// The font the text is drawn in (Extras; `text::choices`), Tahoma at first.
     pub font: String,
     /// The UI skin (Basic's Skin): a folder's name under `Skin`, empty for the basic look (at first).
@@ -101,6 +103,7 @@ impl Default for GraphicsSettings {
             wheel_target: false,
             target_ring: false,
             hd2d: true,
+            touch_ui: false,
             navi_icons: 1,
             ui_size: 768,
             font: DEFAULT_FONT.into(),
@@ -166,6 +169,7 @@ impl GraphicsSettings {
             target_ring: words.next().is_some_and(|value| value != "0"),
             start_maximized: words.next().is_some_and(|value| value != "0"),
             hd2d: words.next().is_none_or(|value| value != "0"),
+            touch_ui: words.next().is_some_and(|value| value != "0"),
             font: Some(font.trim()).filter(|font| !font.is_empty()).unwrap_or(DEFAULT_FONT).to_owned(),
             skin: skin.trim_end_matches('\r').to_owned(),
         }
@@ -198,7 +202,7 @@ impl GraphicsSettings {
             + &self.ui_size.to_string()
             + " "
             + &self.navi_icons.to_string()
-            + &[self.fps_ping, self.wasd_walk, self.wheel_target, self.target_ring, self.start_maximized, self.hd2d]
+            + &[self.fps_ping, self.wasd_walk, self.wheel_target, self.target_ring, self.start_maximized, self.hd2d, self.touch_ui]
                 .map(|on| if on { " 1" } else { " 0" })
                 .concat()
             + "\n"
@@ -269,6 +273,7 @@ mod tests {
             wheel_target: true,
             target_ring: true,
             hd2d: false,
+            touch_ui: true,
             navi_icons: 5,
             ui_size: 960,
             font: "MS Gothic (Japan)".into(),

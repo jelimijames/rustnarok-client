@@ -88,7 +88,7 @@ use rustnarok_client::net;
 use rustnarok_client::play::{self, Grade};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use winit::event::{ElementState, KeyEvent};
+use winit::event::{ElementState, KeyEvent, TouchPhase};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey, SmolStr};
 
@@ -176,6 +176,14 @@ pub enum Command {
     /// The wheel at a point: `rows` notches, positive toward the player (scrolls down). Or `pixels`, a trackpad's
     /// delta in canvas pixels (positive scrolls up; 0 is a gesture's start or end), adding up to notches as the
     /// window's own do.
+    /// A finger on the screen: `phase` is start, move or end.
+    Touch {
+        #[serde(default)]
+        id: u64,
+        phase: String,
+        x: f32,
+        y: f32,
+    },
     Wheel {
         x: f32,
         y: f32,
@@ -689,6 +697,16 @@ fn execute(app: &mut App, event_loop: &ActiveEventLoop, command: Command) -> Res
         }
         Command::Release { button } => {
             press(app, event_loop, button, ElementState::Released);
+            Ok(Value::Null)
+        }
+        Command::Touch { id, phase, x, y } => {
+            let phase = match phase.as_str() {
+                "start" => TouchPhase::Started,
+                "move" => TouchPhase::Moved,
+                "end" => TouchPhase::Ended,
+                other => return Err(format!("a finger can't {other}")),
+            };
+            app.finger(event_loop, id, phase, [x, y]);
             Ok(Value::Null)
         }
         Command::Wheel { x, y, rows, pixels } => {
@@ -1489,6 +1507,7 @@ fn game_state(app: &App, game: &Game) -> Value {
                 .map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
         .chain(game.memorial.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
+        .chain(game.pad.button_boxes().into_iter().map(|(name, area)| json!({"kind": "button", "name": name, "box": area})))
         .chain(
             game.emotion_list.iter().flat_map(crate::emotion_list::List::button_boxes).map(|(name, area)| json!({"kind": "button", "name": name, "box": area})),
         )
