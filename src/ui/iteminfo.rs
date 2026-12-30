@@ -227,7 +227,12 @@ impl Shown {
 
 /// A random option's text: its template (`NameTable_VAR`) with the value for `%d`; None for an id with no text.
 pub fn option_text(texts: &HashMap<u16, String>, option: &ItemOption) -> Option<String> {
-    texts.get(&option.id).map(|template| rustnarok_client::messages::fill(template, &[&option.value]))
+    let template = texts.get(&option.id)?;
+    if rustnarok_client::lua::SEAL_OPTIONS.contains(&option.id) {
+        let skill = u16::try_from(option.value).ok().and_then(|id| texts.get(&(id + rustnarok_client::lua::OPTION_SKILL_NAMES)));
+        return Some(rustnarok_client::messages::fill(template, &[&skill.map_or("?", String::as_str), &option.param]));
+    }
+    Some(rustnarok_client::messages::fill(template, &[&option.value]))
 }
 
 /// The description and the compare window beside it: both take the longer option list and the taller height, so
@@ -945,6 +950,11 @@ mod tests {
         assert_eq!(option_text(&texts, &option(3, 1)).as_deref(), Some("STR +1"));
         assert_eq!(option_text(&texts, &option(10, 3)).as_deref(), Some("MaxSP +3%"));
         assert_eq!(option_text(&texts, &option(99, 3)), None);
+        // A class seal's option: the skill in the value, the number in the parameter.
+        let seal = HashMap::from([(300, "%s Damage +%d%%".to_owned()), (20_062, "Bowling Bash".to_owned())]);
+        let sealed = |value| option_text(&seal, &ItemOption { id: 300, value, param: 9 });
+        assert_eq!(sealed(62).as_deref(), Some("Bowling Bash Damage +9%"));
+        assert_eq!(sealed(63).as_deref(), Some("? Damage +9%"));
         // The rows: an identified item's options that have a text.
         let mut shown = shown(2101, net::ITEM_ARMOR, [0; 4]);
         shown.options = vec![option(3, 1), option(99, 2), option(10, 3)];

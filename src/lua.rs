@@ -1267,8 +1267,18 @@ pub fn titles(grf: &Grf) -> io::Result<HashMap<u32, String>> {
 /// The text of each random option (`NameTable_VAR`, keyed by `EnumVAR`), e.g. 3 → "STR +%d". A translation's table
 /// can name options its data's `EnumVAR` doesn't have; those are left out.
 pub fn random_options(grf: &Grf) -> io::Result<HashMap<u16, String>> {
-    random_option_names(&run(grf, &[ENUM_VAR])?, grf.read(RANDOM_OPTION_NAMES)?)
+    let mut texts = random_option_names(&run(grf, &[ENUM_VAR])?, grf.read(RANDOM_OPTION_NAMES)?)?;
+    texts.extend(OWN_OPTIONS.map(|(id, text)| (id, text.to_owned())));
+    Ok(texts)
 }
+
+/// The options this server adds to the game's own (db/import/item_randomopt_db.yml). Those of `SEAL_OPTIONS` have a
+/// skill ID as their value and the number in the parameter: `%s` is the skill's name.
+const OWN_OPTIONS: [(u16, &str); 5] =
+    [(300, "%s Damage +%d%%"), (301, "%s Cooldown -%d%%"), (302, "%s SP Cost -%d%%"), (303, "Fixed Cast Time -%d ms"), (304, "Ailment Resistance +%d%%")];
+pub const SEAL_OPTIONS: std::ops::RangeInclusive<u16> = 300..=302;
+/// In the option texts, a skill's name is under its ID plus this (option IDs end far below).
+pub const OPTION_SKILL_NAMES: u16 = 20_000;
 
 /// `NameTable_VAR` from its file's bytes, run after `EnumVAR`; a name `EnumVAR` lacks becomes -1, which no option has.
 fn random_option_names(lua: &Lua, table: Vec<u8>) -> io::Result<HashMap<u16, String>> {

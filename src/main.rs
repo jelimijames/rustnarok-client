@@ -6022,7 +6022,7 @@ fn main() {
         HashMap::new()
     });
     let title_names = lua::titles(&grf).unwrap_or_default();
-    let random_option_texts = lua::random_options(&grf).unwrap_or_else(|error| {
+    let mut random_option_texts = lua::random_options(&grf).unwrap_or_else(|error| {
         eprintln!("random option texts: {error}");
         HashMap::new()
     });
@@ -6113,6 +6113,8 @@ fn main() {
         eprintln!("no skill names: {error}");
         HashMap::new()
     });
+    random_option_texts
+        .extend(skill_info.iter().filter(|(id, _)| **id < lua::OPTION_SKILL_NAMES).map(|(id, skill)| (id + lua::OPTION_SKILL_NAMES, skill.name.clone())));
     let skill_trees = lua::skill_trees(&grf).unwrap_or_default();
     let reputation_tables = reputation::Tables::load(&grf);
     let navi_tables = lua::navigation(&grf).unwrap_or_default();
