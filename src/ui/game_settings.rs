@@ -92,12 +92,13 @@ const ROW_TEXT_WIDTH: f32 = 252.0;
 type Worded = (usize, &'static str);
 /// Effects (/effect), the aura shown (/aura2), the mini aura (/aura), the screen shaking (/quake), the extended damage
 /// numbers (the English table lacks their lines, 4164–4166).
-const SWITCHES: [(Worded, Worded); 5] = [
+const SWITCHES: [(Worded, Worded); 6] = [
     ((3172, "Effects"), (37, "")),
     ((4160, "Show aura"), (3162, "")),
     ((4163, "Mini aura"), (710, "")),
     ((2805, "Screen shake"), (3161, "")),
     ((4164, "Extended damage"), (usize::MAX, "Big damage in thousands (K) or millions (M)")),
+    ((usize::MAX, "HD-2D effects"), (usize::MAX, "Effects glow, light the ground and throw sparks")),
 ];
 /// The Control page's row, laid out as the Effect page's: the game's Quick Slots (TT_QUICK_SLOT_ON_OFF, on at first),
 /// the quick slot window. Its words are ours; the game's come from GameSettings.lub, which this data lacks.
@@ -800,7 +801,8 @@ pub fn switch_on(graphics: &GraphicsSettings, row: usize) -> bool {
         1 => !graphics.aura_off,
         2 => !graphics.aura,
         3 => graphics.quake,
-        _ => graphics.extended_damage,
+        4 => graphics.extended_damage,
+        _ => graphics.hd2d,
     }
 }
 
@@ -847,7 +849,8 @@ fn set_switch(graphics: &mut GraphicsSettings, row: usize, on: bool) {
         1 => graphics.aura_off = !on,
         2 => graphics.aura = !on,
         3 => graphics.quake = on,
-        _ => graphics.extended_damage = on,
+        4 => graphics.extended_damage = on,
+        _ => graphics.hd2d = on,
     }
 }
 

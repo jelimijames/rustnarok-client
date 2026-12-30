@@ -208,11 +208,12 @@ impl Grf {
     }
 
     /// Reads loose files under `root` before the archive, as the official client reads its data folder first:
-    /// `root/data/...` as `data\...`, and `root/System` (or a translation's `SystemEN`) as `system\...`. Returns how
+    /// `root/data/...` as `data\...`, and `root/System` (or a translation's `SystemEN`) as `system\...`, and our own
+    /// `root/HD2D` (effect pictures drawn anew, `render::load_effect`) as `hd2d\...`. Returns how
     /// many files were found.
     pub fn add_overlay(&mut self, root: &Path) -> usize {
         let before = self.overlay.len();
-        for (folder, prefix) in [("data", "data"), ("System", "system"), ("SystemEN", "system")] {
+        for (folder, prefix) in [("data", "data"), ("System", "system"), ("SystemEN", "system"), ("HD2D", "hd2d")] {
             walk(&root.join(folder), prefix, &mut self.overlay);
         }
         self.load_aliases();

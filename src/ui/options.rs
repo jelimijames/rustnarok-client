@@ -61,6 +61,8 @@ pub struct GraphicsSettings {
     pub wasd_walk: bool,
     pub wheel_target: bool,
     pub target_ring: bool,
+    /// Effects in the HD-2D look (`crate::hd`), on at first.
+    pub hd2d: bool,
     /// Which of the eight sets of navigation arrows lies on the ground (the Navigation window's picker), the first at
     /// first.
     pub navi_icons: u8,
@@ -98,6 +100,7 @@ impl Default for GraphicsSettings {
             wasd_walk: false,
             wheel_target: false,
             target_ring: false,
+            hd2d: true,
             navi_icons: 1,
             ui_size: 768,
             font: DEFAULT_FONT.into(),
@@ -162,6 +165,7 @@ impl GraphicsSettings {
             wheel_target: words.next().is_some_and(|value| value != "0"),
             target_ring: words.next().is_some_and(|value| value != "0"),
             start_maximized: words.next().is_some_and(|value| value != "0"),
+            hd2d: words.next().is_none_or(|value| value != "0"),
             font: Some(font.trim()).filter(|font| !font.is_empty()).unwrap_or(DEFAULT_FONT).to_owned(),
             skin: skin.trim_end_matches('\r').to_owned(),
         }
@@ -194,7 +198,9 @@ impl GraphicsSettings {
             + &self.ui_size.to_string()
             + " "
             + &self.navi_icons.to_string()
-            + &[self.fps_ping, self.wasd_walk, self.wheel_target, self.target_ring, self.start_maximized].map(|on| if on { " 1" } else { " 0" }).concat()
+            + &[self.fps_ping, self.wasd_walk, self.wheel_target, self.target_ring, self.start_maximized, self.hd2d]
+                .map(|on| if on { " 1" } else { " 0" })
+                .concat()
             + "\n"
             + &self.font
             + "\n"
@@ -262,6 +268,7 @@ mod tests {
             wasd_walk: true,
             wheel_target: true,
             target_ring: true,
+            hd2d: false,
             navi_icons: 5,
             ui_size: 960,
             font: "MS Gothic (Japan)".into(),

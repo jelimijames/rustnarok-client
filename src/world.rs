@@ -20,7 +20,7 @@ use crate::render::{Gpu, Texture, WorldPass};
 pub const CELL: f32 = 5.0;
 // Camera and sprite scale as tuned against the official client (vFov 15, zoom 125 = 62.5 cells).
 /// World units per sprite pixel (about 35 sprite pixels per cell).
-const SPRITE_SCALE: f32 = CELL / 35.0;
+pub const SPRITE_SCALE: f32 = CELL / 35.0;
 /// The logical screen's height in pixels (`screen()` in main.rs): the field of view is vertical, so a screen pixel is
 /// this fraction of the view's height at any aspect.
 pub const SCREEN_HEIGHT: f32 = 768.0;
@@ -323,6 +323,10 @@ struct Globals {
     fog_range: [f32; 4],
     /// rgb: the scene tint. w is 1 while the player is blind, and models then use the ambient instead.
     tint: [f32; 4],
+    /// x: how many lights effects give, y: 1 while effects have the HD-2D look (`crate::hd`), z: how strong they're drawn.
+    hd: [f32; 4],
+    /// Each light's place and reach, then its colour.
+    lights: [[[f32; 4]; 2]; crate::hd::LIGHTS],
 }
 
 const SHADER: &str = r"
@@ -337,6 +341,8 @@ struct Globals {
     fog_color: vec4<f32>,
     fog_range: vec4<f32>,
     tint: vec4<f32>,
+    hd: vec4<f32>,
+    lights: array<vec4<f32>, 32>,
 };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var image: texture_2d<f32>;
@@ -354,6 +360,30 @@ fn apply_fog(color: vec3<f32>, amount: f32) -> vec3<f32> {
     return color * (1.0 - amount) + globals.fog_color.rgb * amount;
 }
 
+// What the effects' lights give a point facing `normal` (either way), or one of a sprite, which has no side (0).
+fn effect_light(point: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+    var sum = vec3(0.0);
+    for (var index = 0; index < i32(globals.hd.x); index++) {
+        let place = globals.lights[index * 2];
+        let away = place.xyz - point;
+        let far = length(away);
+        let fall = saturate(1.0 - far * far / (place.w * place.w));
+        let facing = select(0.35 + 0.65 * abs(dot(normal, away)) / max(far, 0.01), 1.0, dot(normal, normal) < 0.01);
+        sum += globals.lights[index * 2 + 1].rgb * fall * fall * facing;
+    }
+    return sum;
+}
+
+// `color` in that light: a pale surface takes on its hue, so what's drawn over it still stands out, a dark one brightens.
+fn lit_by_effects(color: vec3<f32>, light: vec3<f32>) -> vec3<f32> {
+    let most = max(light.r, max(light.g, light.b));
+    if (most < 0.004) { return color; }
+    let hue = light / most;
+    let much = 1.0 - exp(-1.6 * most);
+    let pale = dot(color, vec3(0.3, 0.6, 0.1));
+    return color * (mix(vec3(1.0), hue * 0.55 + 0.1, much * 0.85) + hue * much * 1.8 * saturate(1.0 - pale * 1.6));
+}
+
 struct GroundOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -361,6 +391,7 @@ struct GroundOutput {
     @location(2) normal: vec3<f32>,
     @location(3) color: vec4<f32>,
     @location(4) fog: f32,
+    @location(5) place: vec3<f32>,
 };
 
 @vertex fn ground_vs(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) uv: vec2<f32>,
@@ -372,6 +403,7 @@ struct GroundOutput {
     out.normal = normal;
     out.color = color;
     out.fog = fog_of(out.position.w);
+    out.place = position;
     return out;
 }
 
@@ -381,7 +413,7 @@ struct GroundOutput {
     if (texel.a < 207.0 / 255.0) { discard; }
     // The sun is already in the vertex colour. The scene tint multiplies that, then the lightmap adds its colour.
     let lit = light_map.rgb + light_map.a * texel.rgb * in.color.rgb * globals.tint.rgb;
-    return vec4(apply_fog(saturate(lit), in.fog), 1.0);
+    return vec4(apply_fog(saturate(lit_by_effects(saturate(lit), effect_light(in.place, in.normal))), in.fog), 1.0);
 }
 
 @fragment fn water_fs(in: GroundOutput) -> @location(0) vec4<f32> {
@@ -400,7 +432,8 @@ fn scene_shade() -> vec3<f32> {
     let texel = textureSample(image, image_sampler, in.uv);
     if (texel.a < 207.0 / 255.0) { discard; }
     // The light is baked into the corners' colour at load. The scene tint multiplies that.
-    return vec4(apply_fog(texel.rgb * in.color.rgb * scene_shade(), in.fog), 1.0);
+    let lit = lit_by_effects(texel.rgb * in.color.rgb * scene_shade(), effect_light(in.place, in.normal));
+    return vec4(apply_fog(saturate(lit), in.fog), 1.0);
 }
 
 // Translucent model textures, blended: texels of 240 and up, those below, or any but none.
@@ -432,7 +465,7 @@ fn model_blended(in: GroundOutput, texel: vec4<f32>) -> vec4<f32> {
 struct SpriteOutput { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) tint: vec4<f32>,
                       @location(2) @interpolate(flat) depth: f32, @location(3) @interpolate(flat) plane: vec4<f32>,
                       @location(4) @interpolate(flat) nudge: f32, @location(5) @interpolate(linear) screen_y: f32,
-                      @location(6) fog: f32 };
+                      @location(6) fog: f32, @location(7) light: vec3<f32> };
 struct SpriteFragment { @location(0) color: vec4<f32>, @builtin(frag_depth) depth: f32 };
 
 @vertex fn sprite_vs(@location(0) feet: vec3<f32>, @location(1) offset: vec2<f32>, @location(2) uv: vec2<f32>,
@@ -442,6 +475,8 @@ struct SpriteFragment { @location(0) color: vec4<f32>, @builtin(frag_depth) dept
     out.plane = vec4(feet_clip.w, feet_clip.y / feet_clip.w, plane.x, plane.y);
     out.nudge = plane.z;
     out.screen_y = out.position.y / out.position.w;
+    let scale = globals.camera_up.w;
+    out.light = effect_light(feet + globals.camera_right.xyz * offset.x * scale - globals.camera_up.xyz * offset.y * scale, vec3(0.0)) * 0.6;
     return out;
 }
 
@@ -482,17 +517,23 @@ fn tilted_depth(in: SpriteOutput) -> f32 {
 // Sprites draw twice: their solid pixels (alpha 159 and up) writing depth, then their soft ones blending over without.
 const SOLID: f32 = 159.0 / 255.0;
 
-@fragment fn solid_fs(in: SpriteOutput) -> SpriteFragment {
+fn solid(in: SpriteOutput, light: vec3<f32>) -> SpriteFragment {
     let color = textureSample(image, image_sampler, in.uv) * in.tint;
     if (color.a < SOLID) { discard; }
-    return SpriteFragment(vec4(apply_fog(color.rgb, in.fog), color.a), tilted_depth(in));
+    return SpriteFragment(vec4(apply_fog(saturate(lit_by_effects(color.rgb, light)), in.fog), color.a), tilted_depth(in));
 }
 
-@fragment fn soft_fs(in: SpriteOutput) -> SpriteFragment {
+fn soft(in: SpriteOutput, light: vec3<f32>) -> SpriteFragment {
     let color = textureSample(image, image_sampler, in.uv) * in.tint;
     if (color.a < 0.02 || color.a >= SOLID) { discard; }
-    return SpriteFragment(vec4(apply_fog(color.rgb, in.fog), color.a), tilted_depth(in));
+    return SpriteFragment(vec4(apply_fog(saturate(lit_by_effects(color.rgb, light)), in.fog), color.a), tilted_depth(in));
 }
+
+@fragment fn solid_fs(in: SpriteOutput) -> SpriteFragment { return solid(in, in.light); }
+@fragment fn soft_fs(in: SpriteOutput) -> SpriteFragment { return soft(in, in.light); }
+// Hit numbers: the same two passes, out of the effects' light.
+@fragment fn number_solid_fs(in: SpriteOutput) -> SpriteFragment { return solid(in, vec3(0.0)); }
+@fragment fn number_soft_fs(in: SpriteOutput) -> SpriteFragment { return soft(in, vec3(0.0)); }
 
 // Effect shapes placed in the world (cylinders): texture repeats across, colored and faded by the vertex.
 struct MeshOutput { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) tint: vec4<f32>, @location(2) fog: f32 };
@@ -549,6 +590,65 @@ fn mesh_vertex(position: vec3<f32>, uv: vec2<f32>, tint: vec4<f32>) -> MeshOutpu
     return vec4(apply_fog(color.rgb, in.fog), color.a);
 }
 
+// The HD-2D look of effects (`crate::hd`). Their pictures' texels are squares with clean edges, as the units' are, and
+// their colours come in steps with a hot middle; what's bright goes into the second picture, which is spread over the first.
+fn squares(uv: vec2<f32>) -> vec2<f32> {
+    let size = vec2<f32>(textureDimensions(image));
+    let texel = uv * size;
+    let wide = max(fwidth(texel), vec2(0.0001));
+    let seam = floor(texel + 0.5);
+    return select(uv, (seam + clamp((texel - seam) / wide, vec2(-0.5), vec2(0.5))) / size, globals.hd.y > 0.5);
+}
+
+struct EffectColor { @location(0) color: vec4<f32>, @location(1) glow: vec4<f32> };
+
+fn hd_look(color: vec4<f32>, adds: bool) -> EffectColor {
+    if (globals.hd.y < 0.5) { return EffectColor(color, vec4(0.0)); }
+    let bright = max(color.r, max(color.g, color.b));
+    let seen = bright * color.a;
+    var out = color;
+    if (adds) {
+        // Eight steps of brightness as the eye takes them.
+        let eye = sqrt(saturate(seen));
+        let step = floor(eye * 8.0 + 0.5) / 8.0;
+        let grey = dot(color.rgb, vec3(0.3, 0.6, 0.1));
+        let full = max(mix(vec3(grey), color.rgb, 1.35), vec3(0.0));
+        let hot = smoothstep(0.6, 1.0, step) * 0.3;
+        out = vec4(mix(full, vec3(max(bright, 0.0001)), hot), color.a * (step * step) / max(seen, 0.0001) * globals.hd.z);
+        return EffectColor(out, vec4(out.rgb * out.a, 1.0));
+    }
+    let shine = smoothstep(0.35, 0.9, bright) * 0.4;
+    return EffectColor(out, vec4(color.rgb * color.a * shine * globals.hd.z, 1.0));
+}
+
+@fragment fn effect_fs(in: SpriteOutput) -> EffectColor {
+    let texel = textureSample(image, image_sampler, squares(in.uv));
+    if (texel.a < 0.02) { discard; }
+    let color = texel * in.tint;
+    return hd_look(vec4(apply_fog(color.rgb, in.fog), color.a), false);
+}
+
+@fragment fn effect_add_fs(in: SpriteOutput) -> EffectColor {
+    let texel = textureSample(image, image_sampler, squares(in.uv));
+    if (texel.a < 0.02) { discard; }
+    return hd_look(texel * in.tint, true);
+}
+
+// A spark: a square of its colour.
+@fragment fn spark_fs(in: SpriteOutput) -> EffectColor {
+    return EffectColor(in.tint, vec4(in.tint.rgb * in.tint.a * 1.6, 1.0));
+}
+
+@fragment fn shape_fs(in: MeshOutput) -> EffectColor {
+    let color = textureSample(image, image_sampler, squares(vec2(fract(in.uv.x), in.uv.y))) * in.tint;
+    return hd_look(vec4(apply_fog(color.rgb, in.fog), color.a), false);
+}
+
+@fragment fn shape_add_fs(in: MeshOutput) -> EffectColor {
+    let color = textureSample(image, image_sampler, squares(vec2(fract(in.uv.x), in.uv.y))) * in.tint;
+    return hd_look(vec4(apply_fog(color.rgb, in.fog), color.a), true);
+}
+
 // Effects stand in front of what they play on, pulled toward the camera.
 fn effect_vertex(feet: vec3<f32>, offset: vec2<f32>, uv: vec2<f32>, tint: vec4<f32>, pixel: vec2<f32>) -> SpriteOutput {
     var out = sprite_vertex(feet, offset, uv, tint, pixel);
@@ -570,6 +670,13 @@ fn effect_vertex(feet: vec3<f32>, offset: vec2<f32>, uv: vec2<f32>, tint: vec4<f
     return out;
 }
 ";
+
+/// The fragment shaders that write what glows, and how it adds up.
+const GLOWING: [&str; 5] = ["effect_fs", "effect_add_fs", "spark_fs", "shape_fs", "shape_add_fs"];
+const GLOW_ADDS: wgpu::BlendState = {
+    let part = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
+    wgpu::BlendState { color: part, alpha: part }
+};
 
 /// A sprite corner (`uv` 0 or 1 each way): its offset from the feet in sprite pixels, and how many screen pixels it
 /// moves after projecting. The image turns clockwise on screen about its middle; its right and bottom edges reach one
@@ -825,6 +932,11 @@ pub struct World {
     str_pipelines: [wgpu::RenderPipeline; 2],
     /// The blind overlay: blended, unfogged, no depth test, drawn last.
     cover_pipeline: wgpu::RenderPipeline,
+    /// The HD-2D look (`crate::hd`): its sparks, the marks on the ground it leaves alone, its lights and its glow.
+    spark_pipeline: wgpu::RenderPipeline,
+    mark_pipeline: wgpu::RenderPipeline,
+    glow: RefCell<crate::hd::Glow>,
+    bloom: RefCell<Option<crate::hd::Bloom>>,
     mesh_pipelines: [wgpu::RenderPipeline; 2],
     top_mesh_pipelines: [wgpu::RenderPipeline; 2],
     /// The world objects' lists (`world_fx::List`): opaque; the floor's, blended and added; with the sprites, solid and
@@ -986,7 +1098,15 @@ impl World {
                     module: &shader,
                     entry_point: Some(fragment),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState { format: gpu.config.format, blend, write_mask: wgpu::ColorWrites::ALL })],
+                    targets: &[
+                        Some(wgpu::ColorTargetState { format: gpu.config.format, blend, write_mask: wgpu::ColorWrites::ALL }),
+                        // Only the effects' own shaders write what glows; it all adds up.
+                        Some(wgpu::ColorTargetState {
+                            format: crate::hd::GLOW_FORMAT,
+                            blend: Some(GLOW_ADDS),
+                            write_mask: if GLOWING.contains(&fragment) { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() },
+                        }),
+                    ],
                 }),
                 multiview_mask: None,
                 cache: None,
@@ -1033,7 +1153,7 @@ impl World {
         let number_pipelines = [true, false].map(|solid| {
             pipeline_compared(
                 "sprite",
-                if solid { "solid_fs" } else { "soft_fs" },
+                if solid { "number_solid_fs" } else { "number_soft_fs" },
                 sprite_buffer_layout(),
                 Some(wgpu::BlendState::ALPHA_BLENDING),
                 false,
@@ -1048,30 +1168,33 @@ impl World {
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
         };
         let effect_pipelines = [
-            pipeline("effect", "sprite_fs", sprite_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false),
-            pipeline("effect_add", "sprite_fs", sprite_buffer_layout(), Some(additive), false),
+            pipeline("effect", "effect_fs", sprite_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false),
+            pipeline("effect_add", "effect_add_fs", sprite_buffer_layout(), Some(additive), false),
         ];
         let str_pipelines = [
-            pipeline_compared("effect", "sprite_fs", sprite_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false, wgpu::CompareFunction::Always),
-            pipeline_compared("effect_add", "sprite_fs", sprite_buffer_layout(), Some(additive), false, wgpu::CompareFunction::Always),
+            pipeline_compared("effect", "effect_fs", sprite_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false, wgpu::CompareFunction::Always),
+            pipeline_compared("effect_add", "effect_add_fs", sprite_buffer_layout(), Some(additive), false, wgpu::CompareFunction::Always),
         ];
+        let spark_pipeline = pipeline("effect_add", "spark_fs", sprite_buffer_layout(), Some(additive), false);
         // Same unfogged vertex shader as additive effects, blended, and drawn over everything.
         let cover_pipeline =
             pipeline_compared("effect_add", "sprite_fs", sprite_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false, wgpu::CompareFunction::Always);
         let mesh_buffer_layout =
             || wgpu::VertexBufferLayout { array_stride: size_of::<MeshVertex>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &MESH_ATTRIBUTES };
+        // Marks on the ground (the cursor, navigation): no part of the effects' look.
+        let mark_pipeline = pipeline("mesh", "mesh_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false);
         let mesh_pipelines = [
-            pipeline("mesh", "mesh_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false),
-            pipeline("mesh_add", "mesh_fs", mesh_buffer_layout(), Some(additive), false),
+            pipeline("mesh", "shape_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false),
+            pipeline("mesh_add", "shape_add_fs", mesh_buffer_layout(), Some(additive), false),
         ];
         let top_mesh_pipelines = [
-            pipeline_compared("mesh", "mesh_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false, wgpu::CompareFunction::Always),
-            pipeline_compared("mesh", "mesh_fs", mesh_buffer_layout(), Some(additive), false, wgpu::CompareFunction::Always),
+            pipeline_compared("mesh", "shape_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false, wgpu::CompareFunction::Always),
+            pipeline_compared("mesh", "shape_add_fs", mesh_buffer_layout(), Some(additive), false, wgpu::CompareFunction::Always),
         ];
         let fx_opaque_pipeline = pipeline("mesh", "mesh_cut_fs", mesh_buffer_layout(), None, true);
         let fx_floor_pipelines = [
-            pipeline("mesh_add", "mesh_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false),
-            pipeline("mesh_add", "mesh_fs", mesh_buffer_layout(), Some(additive), false),
+            pipeline("mesh_add", "shape_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), false),
+            pipeline("mesh_add", "shape_add_fs", mesh_buffer_layout(), Some(additive), false),
         ];
         let fx_sprite_pipelines = [
             pipeline("mesh", "mesh_solid_fs", mesh_buffer_layout(), Some(wgpu::BlendState::ALPHA_BLENDING), true),
@@ -1147,6 +1270,10 @@ impl World {
             effect_pipelines,
             str_pipelines,
             cover_pipeline,
+            spark_pipeline,
+            mark_pipeline,
+            glow: RefCell::default(),
+            bloom: RefCell::new(None),
             mesh_pipelines,
             top_mesh_pipelines,
             fx_opaque_pipeline,
@@ -1603,6 +1730,8 @@ pub struct WorldFrame<'a> {
     pub effects: &'a [EffectQuad<'a>],
     pub glows: &'a [Glow<'a>],
     pub meshes: &'a [EffectMesh<'a>],
+    /// How many of the meshes, first, are effects; the rest are marks (the cursor, navigation).
+    pub effect_shapes: usize,
     /// The map emitters' particles, drawn before the meshes, and the place of each one's look in the world's.
     pub emitters: &'a [EffectMesh<'a>],
     pub emitter_looks: &'a [usize],
@@ -1630,7 +1759,24 @@ impl WorldPass for WorldFrame<'_> {
     fn encode(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: [u32; 2]) {
         let world = self.world;
         let (direction, ambient, diffuse) = world.light;
+        let hd = crate::hd::on();
+        let mut glow = world.glow.borrow_mut();
+        if hd {
+            let quads = self.effects.iter().map(|quad| crate::hd::of_quad(quad, self.view.right, self.view.up));
+            let shapes = [&self.meshes[..self.effect_shapes], self.top_meshes, &self.fx.floor, &self.fx.translucent];
+            let (wanted, exposure) = crate::hd::lights(quads.chain(shapes.into_iter().flatten().filter_map(crate::hd::of_mesh)));
+            glow.step(self.time, &wanted, exposure);
+        } else {
+            *glow = Default::default();
+        }
+        let mut lights = [[[0.0; 4]; 2]; crate::hd::LIGHTS];
+        for (slot, light) in lights.iter_mut().zip(&glow.lights) {
+            let ([x, y, z], [r, g, b]) = (light.at, light.color);
+            *slot = [[x, y, z, light.reach], [r, g, b, 0.0]];
+        }
         let globals = Globals {
+            hd: [glow.lights.len() as f32, f32::from(u8::from(hd)), glow.exposure, 0.0],
+            lights,
             view_projection: self.view.view_projection,
             light_direction: [direction[0], direction[1], direction[2], 0.0],
             ambient: [ambient[0], ambient[1], ambient[2], 1.0],
@@ -1820,17 +1966,53 @@ impl WorldPass for WorldFrame<'_> {
         let water_batches = world.water.as_ref().map(|water| water.batches(gpu, self.time, self.view.eye[1], self.blind));
 
         let clear = if self.fog { world.clear_color } else { world.clear_color_bare };
+        let spark_vertices: Vec<SpriteVertex> = glow
+            .sparks
+            .iter()
+            .flat_map(|spark| {
+                let (half, [r, g, b]) = (spark.side / 2.0, spark.color);
+                let corner = |x: f32, y: f32| SpriteVertex {
+                    feet: spark.at,
+                    offset: [x * half, y * half],
+                    uv: [0.5; 2],
+                    tint: [r, g, b, spark.alpha()],
+                    pixel: [0.0; 2],
+                    plane: [0.0; 3],
+                };
+                [corner(-1., -1.), corner(1., -1.), corner(-1., 1.), corner(-1., 1.), corner(1., -1.), corner(1., 1.)]
+            })
+            .collect();
+        let spark_buffer = (!spark_vertices.is_empty()).then(|| {
+            gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("sparks"),
+                contents: bytemuck::cast_slice(&spark_vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            })
+        });
+        let mut bloom = world.bloom.borrow_mut();
+        if bloom.as_ref().is_none_or(|bloom| !bloom.fits(size)) {
+            *bloom = Some(crate::hd::Bloom::new(gpu, size));
+        }
+        let bloom = bloom.as_ref().unwrap();
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("world"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: clear[0] as f64, g: clear[1] as f64, b: clear[2] as f64, a: 1.0 }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
+            color_attachments: &[
+                Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color { r: clear[0] as f64, g: clear[1] as f64, b: clear[2] as f64, a: 1.0 }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                }),
+                Some(wgpu::RenderPassColorAttachment {
+                    view: bloom.source(),
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                }),
+            ],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_view,
                 depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
@@ -1949,7 +2131,16 @@ impl WorldPass for WorldFrame<'_> {
                 pass.draw(first..first + vertices.len() as u32, 0..1);
                 first += vertices.len() as u32;
             }
-            draw_meshes(&mut pass, self.meshes, mesh_starts[4], |additive| &world.mesh_pipelines[usize::from(additive)]);
+            let (shapes, marks) = self.meshes.split_at(self.effect_shapes);
+            let marks_start = mesh_starts[4] + shapes.iter().map(|(_, vertices, _)| vertices.len() as u32).sum::<u32>();
+            draw_meshes(&mut pass, shapes, mesh_starts[4], |additive| &world.mesh_pipelines[usize::from(additive)]);
+            draw_meshes(&mut pass, marks, marks_start, |_| &world.mark_pipeline);
+        }
+        if let Some(buffer) = &spark_buffer {
+            pass.set_pipeline(&world.spark_pipeline);
+            pass.set_bind_group(1, world.lightmap.bind_group(), &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..spark_vertices.len() as u32, 0..1);
         }
         if let Some(buffer) = &effect_buffer {
             pass.set_vertex_buffer(0, buffer.slice(..));
@@ -1976,6 +2167,43 @@ impl WorldPass for WorldFrame<'_> {
             }
         }
 
+        // The shapes over everything, after the other shapes in the same buffer.
+        let tops = |pass: &mut wgpu::RenderPass| {
+            if let Some(buffer) = &mesh_buffer {
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                draw_meshes(pass, self.top_meshes, mesh_starts[5], |additive| &world.top_mesh_pipelines[usize::from(additive)]);
+            }
+        };
+        // The glow goes on before the hit numbers, which stay sharp over it: what's left needs no depth, so another pass
+        // takes it. Without the HD-2D look it all stays in one, in the game's order (numbers, then those shapes).
+        if hd {
+            tops(&mut pass);
+            drop(pass);
+            bloom.draw(encoder, target);
+            pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("over the glow"),
+                color_attachments: &[target, bloom.source()].map(|view| {
+                    Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                    })
+                }),
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth_view,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_viewport(x, y, width, height, 0.0, 1.0);
+            pass.set_bind_group(0, &world.globals_bind_group, &[]);
+            pass.set_bind_group(2, world.lightmap.bind_group(), &[]);
+        }
+
         // Hit numbers over the ground, walls, models and the effects (an Ice Wall's spikes, the STRs), as the game draws them
         // with no depth test after its STR and wall list. Digits sort in front of their burst.
         if let Some(buffer) = &number_buffer {
@@ -1991,10 +2219,8 @@ impl WorldPass for WorldFrame<'_> {
             }
         }
 
-        // Then the shapes over everything, after the other shapes in the same buffer.
-        if let Some(buffer) = &mesh_buffer {
-            pass.set_vertex_buffer(0, buffer.slice(..));
-            draw_meshes(&mut pass, self.top_meshes, mesh_starts[5], |additive| &world.top_mesh_pipelines[usize::from(additive)]);
+        if !hd {
+            tops(&mut pass);
         }
         // Last in the world, over the ground, models, units and effects, and not fogged.
         if let Some(buffer) = &cover_buffer {
@@ -2801,6 +3027,11 @@ pub fn direction(step: [i32; 2]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shaders_are_sound() {
+        crate::hd::check(SHADER);
+    }
 
     #[test]
     fn a_criticals_digits_draw_over_its_burst() {

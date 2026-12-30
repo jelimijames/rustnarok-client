@@ -7471,7 +7471,7 @@ fn load(gpu: &Gpu, grf: &Grf, file: &str, folder: &str) -> Option<Rc<Loaded>> {
                     // A name without an extension is a .bmp.
                     let extension = if name.contains('.') { "" } else { ".bmp" };
                     let path = format!("data\\texture\\effect\\{folder}{name}{extension}");
-                    let image = crate::render::load_image(grf, &path).ok()?;
+                    let image = crate::render::redrawn(grf, &path).or_else(|| crate::render::load_image(grf, &path).ok())?;
                     Some(gpu.texture(&crate::render::key_out_black(image, path.to_lowercase().ends_with(".tga")), true))
                 })
                 .collect()

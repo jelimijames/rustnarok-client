@@ -3485,6 +3485,7 @@ impl App {
                 }
             }
         }
+        crate::hd::set(self.graphics.hd2d);
         let mut top_meshes = game.effects.top_meshes(now, feet_of_unit);
         // The map emitters' particles (hidden by /effect), each shape with its picture and its look.
         let emitter_shapes = if effects_on { game.world.emitters.shapes(&fx_seen.eye) } else { Vec::new() };
@@ -3559,6 +3560,7 @@ impl App {
                 effect_meshes.push((texture, vertices, true));
             }
         }
+        let effect_shapes = effect_meshes.len();
         // A navigation's arrows, flat on the cells of its trail, and the marker turning on the cell it heads for (two
         // cells wide; tinted on the way to a warp).
         if let Some(active) = &game.navigation {
@@ -3635,6 +3637,7 @@ impl App {
             effects: &effect_quads,
             glows: &glows,
             meshes: &effect_meshes,
+            effect_shapes,
             emitters: &emitter_meshes,
             emitter_looks: &emitter_looks,
             screen: &screen_shapes,

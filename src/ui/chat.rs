@@ -2731,6 +2731,8 @@ pub enum Command {
     Quake,
     /// /mineffect: lighter effects on or off.
     MinEffect,
+    /// /hd2d (ours): effects in the HD-2D look on or off.
+    Hd2d,
     /// /goldpc: the Gold PC Cafe points box shown or hidden.
     GoldPc,
     /// /fog: the map's depth fog on or off.
@@ -2974,6 +2976,7 @@ pub fn command(text: &str) -> Option<Command> {
         "/quake" => Command::Quake,
         "/mineffect" => Command::MinEffect,
         "/fog" => Command::Fog,
+        "/hd2d" => Command::Hd2d,
         "/mable" => Command::Mable,
         "/aura" => Command::Aura,
         "/aura2" => Command::AuraOff,

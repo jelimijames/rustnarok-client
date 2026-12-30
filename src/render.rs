@@ -51,6 +51,8 @@ pub struct Texture {
     /// Where the image sits in the GPU texture it's bound with, in texture coordinates: left, top, width, height (the
     /// whole of it, 0 0 1 1, for an image with a texture of its own).
     rect: [f32; 4],
+    /// The picture's mean colour times its opacity, in linear light (`crate::hd`).
+    pub mean: [f32; 3],
     /// Its place on an atlas page, given back when the last copy goes.
     _slot: Option<Rc<Slot>>,
 }
@@ -363,7 +365,11 @@ impl Gpu {
 
     /// A client image with its magenta background keyed out, or why it couldn't be loaded.
     pub fn try_load_texture(&self, grf: &Grf, path: &str, smooth: bool) -> Result<Texture, String> {
-        Ok(self.texture(&load_image(grf, path)?, smooth))
+        let old = load_image(grf, path)?;
+        let size = [old.width() as f32, old.height() as f32];
+        let mut texture = self.texture(&redrawn(grf, path).unwrap_or(old), smooth);
+        texture.size = size;
+        Ok(texture)
     }
 
     pub fn texture(&self, image: &RgbaImage, smooth: bool) -> Texture {
@@ -396,7 +402,7 @@ impl Gpu {
             ],
         });
 
-        Texture { bind_group, size: [image.width() as f32, image.height() as f32], rect: [0.0, 0.0, 1.0, 1.0], _slot: None }
+        Texture { bind_group, size: [image.width() as f32, image.height() as f32], rect: [0.0, 0.0, 1.0, 1.0], mean: mean(image), _slot: None }
     }
 
     /// A sprite frame, drawn with the nearest sampler: on an atlas page, or in a texture of its own when it's too big for
@@ -434,6 +440,7 @@ impl Gpu {
             bind_group: page.bind_group.clone(),
             size: [width, height],
             rect: [(x + 1) as f32 / side, (y + 1) as f32 / side, width / side, height / side],
+            mean: mean(image),
             _slot: Some(Rc::new(Slot { page, id: allocation.id })),
         }
     }
@@ -684,6 +691,20 @@ impl Gpu {
     }
 }
 
+/// The mean colour of an image times its opacity, in linear light, from a few hundred of its pixels.
+fn mean(image: &RgbaImage) -> [f32; 3] {
+    let step = (image.pixels().len() / 300).max(1);
+    let linear = |value: u8| (f32::from(value) / 255.0).powf(2.2);
+    let mut sum = [0.0f32; 3];
+    let mut count = 0.0f32;
+    for pixel in image.pixels().step_by(step) {
+        let alpha = f32::from(pixel.0[3]) / 255.0;
+        sum = std::array::from_fn(|channel| sum[channel] + linear(pixel.0[channel]) * alpha);
+        count += 1.0;
+    }
+    sum.map(|channel| channel / count.max(1.0))
+}
+
 /// A client image with its magenta background keyed out.
 pub fn load_image(grf: &Grf, path: &str) -> Result<RgbaImage, String> {
     let bytes = grf.read(path).map_err(|error| match error.kind() {
@@ -691,6 +712,18 @@ pub fn load_image(grf: &Grf, path: &str) -> Result<RgbaImage, String> {
         _ => format!("{path}: {error}"),
     })?;
     Ok(key_out(decode_image(path, &bytes).map_err(|error| format!("{path}: {error}"))?.to_rgba8()))
+}
+
+/// The HD-2D version of an effect's picture (`HD2D\effect\<its name>.png` beside the data folder), if there is one. It may
+/// have more pixels than the old one, which still says how large it's drawn.
+pub fn redrawn(grf: &Grf, path: &str) -> Option<RgbaImage> {
+    let path = path.to_lowercase().replace('/', "\\");
+    let name = path.strip_prefix("data\\texture\\effect\\")?;
+    let name = format!("hd2d\\effect\\{}.png", name.rsplit_once('.').map_or(name, |(name, _)| name));
+    if !crate::hd::on() || !grf.contains(&name) {
+        return None;
+    }
+    Some(image::load_from_memory(&grf.read(&name).ok()?).ok()?.to_rgba8())
 }
 
 /// Decodes an image file of the data by its contents, or, for TGA, which has no magic number to recognize it by, by

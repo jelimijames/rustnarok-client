@@ -3378,6 +3378,11 @@ impl Game {
                 self.option_said(messages, "quake", graphics.quake);
                 Ok(())
             }
+            chat::Command::Hd2d => {
+                graphics.hd2d = !graphics.hd2d;
+                self.option_said(messages, "hd2d", graphics.hd2d);
+                Ok(())
+            }
             chat::Command::MinEffect => {
                 graphics.min_effect = !graphics.min_effect;
                 self.option_said(messages, "mineffect", graphics.min_effect);

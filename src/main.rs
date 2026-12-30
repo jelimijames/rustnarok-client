@@ -68,6 +68,7 @@ mod emotion;
 mod events;
 mod game;
 use game::Top;
+mod hd;
 mod head_marks;
 mod helper;
 mod input;
@@ -6151,6 +6152,7 @@ fn main() {
     let quest_filters = quest::Filters::load(&grf);
     let sound = sound::Settings::load();
     let mut graphics = options::GraphicsSettings::load();
+    hd::set(graphics.hd2d);
     // A saved skin no longer there (or named in another case) is the basic look again, and forgotten.
     if !game_settings::skins().contains(&graphics.skin) {
         graphics.skin.clear();
