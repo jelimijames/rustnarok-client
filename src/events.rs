@@ -313,6 +313,7 @@ impl App {
                     camera_goal,
                     minimap,
                     minimap_crop: None,
+                    memory_trail: None,
                     minimap_view: minimap::saved_view(),
                     minimap_zoom: settings_path("minimap_zoom")
                         .and_then(|path| std::fs::read_to_string(path).ok())
@@ -821,6 +822,7 @@ impl App {
                 game.shadow_scars.clear();
                 game.ground.clear();
                 game.marks.clear();
+                game.memory_trail = None;
                 // rathena sends the quest marks again on arrival.
                 game.quest_marks.clear();
                 game.quest_started.clear();
@@ -958,6 +960,9 @@ impl App {
             actor.hide_option = unit.option;
             actor.pick_size = unit.size;
             actor.set_head(unit.head_direction);
+            if unit.kind == MONSTER {
+                actor.set_memory(unit.clothes_color);
+            }
             actor.guild = unit.guild;
             actor.character = unit.character;
             actor
@@ -999,6 +1004,9 @@ impl App {
                 actor.set_direction(if !known && unit.kind == MONSTER && turned_round(unit.job) { (unit.direction + 4) % 8 } else { unit.direction });
                 actor.set_head(unit.head_direction);
                 take_posture(actor, unit.posture, control::now());
+                if known && unit.kind == MONSTER {
+                    actor.set_memory(unit.clothes_color);
+                }
                 if cue == Arrival::Fade {
                     actor.fade_in = Some(control::now());
                 }
@@ -1048,6 +1056,9 @@ impl App {
                 } else if !drawn_as_player(unit.kind, unit.job) && take_job(actor, unit.job) {
                     actor.look = None;
                     actor.sprites = job_sprites(grf, job_names, unit.kind, unit.job);
+                }
+                if known && unit.kind == MONSTER {
+                    actor.set_memory(unit.clothes_color);
                 }
                 actor.hide_option = unit.option;
                 actor.pick_size = unit.size;
@@ -3617,6 +3628,16 @@ impl App {
                 }
                 minimap::set_quest_mark(&mut game.quest_marks, npc, cell.map(i32::from), effect, color);
             }
+            MapEvent::Mark { kind, cell, id, .. } if memory_look::trail_line(id).is_some() => {
+                let (line, cell) = (memory_look::trail_line(id).unwrap_or_default(), cell.map(i32::from));
+                if kind == 2 {
+                    game.memory_trail = None;
+                } else if let Some(gpu) = gpu
+                    && !game.memory_trail.as_ref().is_some_and(|trail| trail.leads_to(line, cell))
+                {
+                    game.memory_trail = Some(memory_look::Trail::new(gpu, &game.world.gat, line, cell));
+                }
+            }
             // A compass mark, by its id whichever NPC sent it.
             MapEvent::Mark { kind, cell, id, color, .. } => {
                 if let Some(gpu) = gpu {
@@ -4340,6 +4361,8 @@ impl App {
                 if let Some(actor) = actor {
                     if kind == net::LOOK_JOB {
                         change_job(actor, value as u16, grf, job_names, look_tables);
+                    } else if kind == net::LOOK_CLOTHES_COLOR && actor.kind == MONSTER && actor.look.is_none() {
+                        actor.set_memory(value as u16);
                     } else if let Some(look) = &mut actor.look
                         && change_look(look, kind, value, extra)
                     {

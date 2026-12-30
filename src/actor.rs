@@ -11,6 +11,7 @@ use rustnarok_client::grf::Grf;
 use rustnarok_client::lua::LookTables;
 use rustnarok_client::sprite::{self, Act, Palette, Pick, Spr};
 
+use crate::memory_look::{self, MemoryLook};
 use crate::render::{Gpu, Texture};
 use crate::world;
 
@@ -551,8 +552,10 @@ thread_local! {
 }
 
 /// An image on the GPU: the SPR and palette it was drawn from (by address: a texture alive keeps a sprite set alive,
-/// which holds both), its kind and index, tint and turn (`ImageKey`'s last three).
-type TextureKey = (usize, usize, u32, usize, [u8; 4], u16);
+/// which holds both), its kind and index, tint and turn (`ImageKey`'s last three), and the memory it is drawn as
+/// (`MemoryLook::picture`, `MEMORY_GLOW` more for the light round it).
+type TextureKey = (usize, usize, u32, usize, [u8; 4], u16, u16);
+const MEMORY_GLOW: u16 = 0x100;
 
 /// The SPR at `path`, parsed once while any unit wears it.
 fn spr_file(grf: &Grf, path: &str) -> Option<Rc<Spr>> {
@@ -952,6 +955,10 @@ pub struct SpriteSet {
     /// Status colour multiplied into every layer. None keeps each layer's own colour.
     tint: Option<[u8; 3]>,
     textures: HashMap<ImageKey, Rc<Texture>>,
+    /// The look of a memory rift's monster, the light round each of its images, and what its motes are drawn with.
+    memory: Option<MemoryLook>,
+    memory_glows: HashMap<ImageKey, Rc<Texture>>,
+    mote: Option<Texture>,
     /// A mounted rider's body without the mount, when a headgear sits by it.
     unmounted: Option<Rc<Act>>,
     /// The action the unit is in and the frame delay it took when it started it (`action_delay`).
@@ -1137,6 +1144,9 @@ impl SpriteSet {
             scale: body_scale(job),
             tint: None,
             textures: HashMap::new(),
+            memory: None,
+            memory_glows: HashMap::new(),
+            mote: None,
             unmounted,
             delay: Default::default(),
         })
@@ -1166,6 +1176,9 @@ impl SpriteSet {
             scale: 1.0,
             tint: None,
             textures: HashMap::new(),
+            memory: None,
+            memory_glows: HashMap::new(),
+            mote: None,
             unmounted: None,
             delay: Default::default(),
         })
@@ -1198,9 +1211,31 @@ impl SpriteSet {
             scale: 1.0,
             tint: None,
             textures: HashMap::new(),
+            memory: None,
+            memory_glows: HashMap::new(),
+            mote: None,
             unmounted: None,
             delay: Default::default(),
         })
+    }
+
+    /// Draws it as a memory rift's monster from here on, or as itself again.
+    fn set_memory(&mut self, memory: Option<MemoryLook>) {
+        if self.memory.map(MemoryLook::picture) != memory.map(MemoryLook::picture) {
+            self.textures.clear();
+            self.memory_glows.clear();
+            self.mote = None;
+        }
+        self.memory = memory;
+    }
+
+    /// The light round an image, and what the motes are drawn with: a memory rift's monster only.
+    pub fn memory_glow(&self, key: ImageKey) -> Option<&Texture> {
+        self.memory_glows.get(&key).map(Rc::as_ref)
+    }
+
+    pub fn mote(&self) -> Option<&Texture> {
+        self.mote.as_ref()
     }
 
     /// Colours every layer from here on. None clears the status colour.
@@ -1263,9 +1298,21 @@ impl SpriteSet {
             return;
         }
         let layer = &self.layers[key.0];
-        let file = (Rc::as_ptr(&layer.spr) as usize, layer.palette.as_ref().map_or(0, |palette| Rc::as_ptr(palette) as usize), key.1, key.2, key.3, key.4);
+        let file = (
+            Rc::as_ptr(&layer.spr) as usize,
+            layer.palette.as_ref().map_or(0, |palette| Rc::as_ptr(palette) as usize),
+            key.1,
+            key.2,
+            key.3,
+            key.4,
+            self.memory.map_or(0, MemoryLook::picture),
+        );
+        let memory = self.memory;
         let texture = shared(&TEXTURES, &file, || {
             let mut image = layer.spr.image(key.1, key.2, layer.palette.as_deref())?;
+            if let Some(memory) = memory {
+                memory.recolour(&mut image);
+            }
             if key.3 != [255; 4] {
                 for pixel in image.pixels_mut() {
                     for (channel, tint) in pixel.0.iter_mut().zip(key.3) {
@@ -1278,6 +1325,18 @@ impl SpriteSet {
             }
             Some(gpu.sprite_texture(&image))
         });
+        if let Some(memory) = memory {
+            let glow = shared(&TEXTURES, &(file.0, file.1, file.2, file.3, file.4, file.5, file.6 + MEMORY_GLOW), || {
+                let mut image = layer.spr.image(key.1, key.2, layer.palette.as_deref())?;
+                memory.recolour(&mut image);
+                Some(gpu.sprite_texture(&memory.glow(&image)))
+            });
+            if let Some(glow) = glow {
+                self.memory_glows.insert(key, glow);
+            }
+            let [red, green, blue] = memory.colour().map(|channel| channel / 2 + 127);
+            self.mote.get_or_insert_with(|| gpu.sprite_texture(&RgbaImage::from_pixel(2, 2, image::Rgba([red, green, blue, 255]))));
+        }
         if let Some(texture) = texture {
             self.textures.insert(key, texture);
         }
@@ -2389,6 +2448,8 @@ pub struct Actor {
     pub held: Option<Instant>,
     /// ChangeSize's percent, when that status is on. It multiplies the size table's factor.
     pub size_percent: Option<i32>,
+    /// How a memory rift's monster is drawn (`set_memory`).
+    pub memory: Option<MemoryLook>,
     /// The statuses on that leave copies of the unit behind it (the quickens and the like), and the copies.
     blurs: Vec<u16>,
     /// Kagemusya is on: a copy is due every tick.
@@ -2791,6 +2852,7 @@ impl Actor {
             heard: None,
             held: None,
             size_percent: None,
+            memory: None,
             blurs: Vec::new(),
             shadowing: false,
             shadow_due: false,
@@ -2858,6 +2920,16 @@ impl Actor {
     /// The body flags of every status on, and the first colour.
     pub fn glow_flags(&self) -> (u32, Option<[u8; 3]>) {
         (self.glows.iter().fold(0, |flags, &(_, each, _)| flags | each), self.glows.iter().find_map(|&(.., tint)| tint))
+    }
+
+    /// Takes a monster's clothes colour, which only a memory rift's have: its look, its size and its boss's after-images.
+    /// To be called again when its sprites are read afresh.
+    pub fn set_memory(&mut self, clothes_color: u16) {
+        self.memory = MemoryLook::from_code(clothes_color);
+        self.blur(memory_look::BLUR, self.memory.is_some_and(|memory| memory.boss));
+        if let Some(sprites) = &mut self.sprites {
+            sprites.set_memory(self.memory);
+        }
     }
 
     /// A status that leaves copies behind it comes on or goes off.
@@ -4672,6 +4744,9 @@ mod tests {
             scale: 1.0,
             tint: None,
             textures: HashMap::new(),
+            memory: None,
+            memory_glows: HashMap::new(),
+            mote: None,
             unmounted: None,
             delay: Default::default(),
         };
@@ -4973,6 +5048,9 @@ mod tests {
             scale: 1.0,
             tint: None,
             textures: HashMap::new(),
+            memory: None,
+            memory_glows: HashMap::new(),
+            mote: None,
             unmounted: None,
             delay: Default::default(),
         }
@@ -5081,6 +5159,9 @@ mod tests {
             scale: 1.0,
             tint: None,
             textures: HashMap::new(),
+            memory: None,
+            memory_glows: HashMap::new(),
+            mote: None,
             unmounted: unmounted.map(Rc::new),
             delay: Default::default(),
         }

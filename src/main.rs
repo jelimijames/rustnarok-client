@@ -71,6 +71,7 @@ use game::Top;
 mod head_marks;
 mod input;
 mod mcp;
+mod memory_look;
 mod names;
 mod navigation;
 mod overhead;
@@ -1182,6 +1183,8 @@ struct Game {
     /// The map's overview picture, for the minimap, and the part of it showing (with what it was cut for).
     minimap: Option<image::RgbaImage>,
     minimap_crop: Option<((u32, u32, u32, minimap::View), Texture)>,
+    /// The way to the boss of the memory rift on this map.
+    memory_trail: Option<memory_look::Trail>,
     /// Ctrl+Tab walks this: opaque, see-through, hidden. Kept with the settings (`minimap_view`).
     minimap_view: minimap::View,
     /// The minimap's zoom (1 to 4), kept with the settings.

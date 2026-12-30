@@ -401,14 +401,15 @@ pub fn draw<'a>(
     markers: &Markers<'a>,
     pointer: Pointer,
     buttons: bool,
+    fogged: bool,
 ) {
     let player = share(markers.cell, size);
     let window = window(player, zoom);
     if let Some(overview) = overview {
         layer.sprites.push((overview, origin(), [SIZE, SIZE]));
     }
-    // A cell's screen point; a cell with x or y under 0 is never drawn.
-    let point = |cell: [i32; 2]| (cell[0] >= 0 && cell[1] >= 0).then(|| through(share(cell, size), window, zoom));
+    // A cell's screen point; a cell with x or y under 0 is never drawn, and nothing is in a rift's fog.
+    let point = |cell: [i32; 2]| (!fogged && cell[0] >= 0 && cell[1] >= 0).then(|| through(share(cell, size), window, zoom));
     let place = |area: [f32; 4]| ([area[0], area[1]], [area[2] - area[0], area[3] - area[1]]);
     // A plain mark: drawn whole inside the square or not at all.
     let plain = |cell: [i32; 2], half: f32| point(cell).map(|at| mark_box(at, half)).filter(|area| inside(*area));

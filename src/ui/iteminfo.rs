@@ -232,6 +232,9 @@ pub fn option_text(texts: &HashMap<u16, String>, option: &ItemOption) -> Option<
         let skill = u16::try_from(option.value).ok().and_then(|id| texts.get(&(id + rustnarok_client::lua::OPTION_SKILL_NAMES)));
         return Some(rustnarok_client::messages::fill(template, &[&skill.map_or("?", String::as_str), &option.param]));
     }
+    if rustnarok_client::lua::TENTHS_OPTIONS.contains(&option.id) {
+        return Some(rustnarok_client::messages::fill(template, &[&format!("{:.1}", f32::from(option.value) / 10.0)]));
+    }
     Some(rustnarok_client::messages::fill(template, &[&option.value]))
 }
 
@@ -947,6 +950,10 @@ mod tests {
     fn fills_in_an_options_text() {
         let texts = HashMap::from([(3, "STR +%d".to_owned()), (10, "MaxSP +%d%%".to_owned())]);
         let option = |id, value| ItemOption { id, value, param: 0 };
+        // A memory's value counts tenths.
+        let memory = HashMap::from([(310, "HP +%s%%".to_owned())]);
+        assert_eq!(option_text(&memory, &option(310, 24)).as_deref(), Some("HP +2.4%"));
+        assert_eq!(option_text(&memory, &option(310, 5)).as_deref(), Some("HP +0.5%"));
         assert_eq!(option_text(&texts, &option(3, 1)).as_deref(), Some("STR +1"));
         assert_eq!(option_text(&texts, &option(10, 3)).as_deref(), Some("MaxSP +3%"));
         assert_eq!(option_text(&texts, &option(99, 3)), None);

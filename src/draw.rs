@@ -595,7 +595,9 @@ impl App {
             actor.step_blur(now, || crate::effects::pick(0, 13) == 0);
             let tint = if silhouette { Some([0, 0, 0]) } else { effects::mix_tints(actor.body_tint(), game.effects.body_tint(Some(id), now)) };
             let tint = if silhouette { tint } else { actor.strike_colour(game.effects.body_tint(Some(id), now)).or(tint) };
-            let scale = unit_draw_scale(monster_sizes, actor.kind, actor.job, actor.size_percent) * game.effects.body_scale(Some(id), now);
+            let scale = unit_draw_scale(monster_sizes, actor.kind, actor.job, actor.size_percent)
+                * game.effects.body_scale(Some(id), now)
+                * actor.memory.map_or(1.0, |memory| memory.scale);
             if head_owners.contains(&Some(id)) {
                 bodies.insert(Some(id), world_body(actor, scale));
             }
@@ -792,7 +794,10 @@ impl App {
                     Owner::Player => cast(&game.player, player_scale),
                     Owner::Unit(id) => match game.units.get(id) {
                         Some(actor) if actor::seen(actor.hide_option, false, clairvoyance) == actor::Seen::Silhouette => 0.0,
-                        Some(actor) => cast(actor, unit_draw_scale(monster_sizes, actor.kind, actor.job, actor.size_percent)),
+                        Some(actor) => cast(
+                            actor,
+                            unit_draw_scale(monster_sizes, actor.kind, actor.job, actor.size_percent) * actor.memory.map_or(1.0, |memory| memory.scale),
+                        ),
                         None => 1.0,
                     },
                 };
@@ -977,6 +982,31 @@ impl App {
                 actor.flicker.set(!was);
                 !was
             });
+            // A memory rift's monster has a light round it that breathes, and motes that rise.
+            if let Some(memory) = owner_actor.and_then(|actor| actor.memory)
+                && !placements.is_empty()
+            {
+                let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
+                let strength = tint[3] * (0.82 + 0.18 * (seconds * 3.0).sin());
+                for &(key, position, size, angle) in placements {
+                    for axis in 0..2 {
+                        let (one, other) = (position[axis], position[axis] + size[axis]);
+                        low[axis] = low[axis].min(one.min(other));
+                        high[axis] = high[axis].max(one.max(other));
+                    }
+                    let Some(glow) = sprites.memory_glow(key) else { continue };
+                    let pictured = sprites.texture(key).size;
+                    let wider: [f32; 2] = std::array::from_fn(|axis| size[axis] * memory_look::REACH as f32 / pictured[axis].max(1.0));
+                    let (position, size) = ([position[0] - wider[0], position[1] - wider[1]], [size[0] + 2.0 * wider[0], size[1] + 2.0 * wider[1]]);
+                    let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]].map(|uv| world::sprite_corner(position, size, angle, uv).0);
+                    glows.push((glow, *feet, corners, [1.0, 1.0, 1.0, strength], false, 0.0));
+                }
+                if let Some(mote) = sprites.mote() {
+                    glows.extend(memory.motes(seconds, low, high).map(|([x, y], side, shown)| {
+                        (mote, *feet, [[x, y], [x + side, y], [x + side, y + side], [x, y + side]], [1.0, 1.0, 1.0, tint[3] * shown], true, 0.0)
+                    }));
+                }
+            }
             // A swinging head and gear (a player's only) run round their circles.
             let spinning = glow.filter(|(flags, _)| flags & actor::GLOW_SWING != 0).map(|(flags, _)| flags >> actor::PARAM_SHIFT);
             let swing = spinning.filter(|_| is_player);
@@ -1047,6 +1077,14 @@ impl App {
                 } else {
                     billboards.push((texture, *feet, position, size, times(part.color), angle, layer));
                 }
+            }
+        }
+        // In a memory rift, light flows from the player along the way to its boss.
+        if let Some(trail) = &game.memory_trail {
+            for (cell, high, side, shown) in trail.motes(player_cell, seconds) {
+                let (low, left) = (side / 2.0 - high, side / 2.0);
+                let corners = [[-left, low - side], [left, low - side], [left, low], [-left, low]];
+                glows.push((&trail.mote, game.world.cell_position(cell), corners, [1.0, 1.0, 1.0, shown], true, 0.0));
             }
         }
         // The copies left behind units that blur (the quickens), fading out.
@@ -2055,8 +2093,22 @@ impl App {
             game.guild_places.iter().filter(|(account, _)| !in_party(account) && **account != game.account_id).map(|(_, cell)| *cell).collect();
         let boss = game.boss.as_ref().map(|(_, cell)| *cell);
         // The overview's window, cut again only when the zoom, the window or the view changed.
+        // While a memory rift floods the map, its fog covers it.
+        let fog = memory_look::fog_line(game.marks.iter().map(|(id, _)| *id));
+        if fog.is_some() {
+            game.minimap_window.frame.open = false;
+        }
         let overview = match (&game.minimap, game.minimap_view) {
-            (_, minimap::View::Hidden) | (None, _) => None,
+            (_, minimap::View::Hidden) => None,
+            (_, view) if fog.is_some() => {
+                let line = fog.unwrap_or_default();
+                let key = (u32::MAX, u32::from(line), 0, view);
+                if game.minimap_crop.as_ref().is_none_or(|(cut, _)| *cut != key) {
+                    game.minimap_crop = Some((key, gpu.texture(&memory_look::fog(line, 128, view.alpha()), true)));
+                }
+                game.minimap_crop.as_ref().map(|(_, texture)| texture)
+            }
+            (None, _) => None,
             (Some(image), view) => {
                 let window = minimap::window(minimap::share(game.player.cell, size), game.minimap_zoom);
                 let key = minimap::crop_key(image, window, game.minimap_zoom, view);
@@ -2079,7 +2131,7 @@ impl App {
         };
         if game.minimap_shown() {
             let pointed = minimap::Pointer { at: pointer.0, down: pointer.1 };
-            minimap::draw(&mut chat_layer, &assets.minimap, overview, size, game.minimap_zoom, &markers, pointed, game.minimap_buttons);
+            minimap::draw(&mut chat_layer, &assets.minimap, overview, size, game.minimap_zoom, &markers, pointed, game.minimap_buttons, fog.is_some());
         }
         if game.minimap_buttons
             && !game.minimap_window.covers(pointer.0)

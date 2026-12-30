@@ -1274,8 +1274,18 @@ pub fn random_options(grf: &Grf) -> io::Result<HashMap<u16, String>> {
 
 /// The options this server adds to the game's own (db/import/item_randomopt_db.yml). Those of `SEAL_OPTIONS` have a
 /// skill ID as their value and the number in the parameter: `%s` is the skill's name.
-const OWN_OPTIONS: [(u16, &str); 5] =
-    [(300, "%s Damage +%d%%"), (301, "%s Cooldown -%d%%"), (302, "%s SP Cost -%d%%"), (303, "Fixed Cast Time -%d ms"), (304, "Ailment Resistance +%d%%")];
+const OWN_OPTIONS: [(u16, &str); 8] = [
+    (300, "%s Damage +%d%%"),
+    (301, "%s Cooldown -%d%%"),
+    (302, "%s SP Cost -%d%%"),
+    (303, "Fixed Cast Time -%d ms"),
+    (304, "Ailment Resistance +%d%%"),
+    (310, "Memory: 5%% on hit, HP +%s%%"),
+    (311, "Memory: 5%% on hit, SP +%s%%"),
+    (312, "Memory: on kill, HP/SP +%s%%"),
+];
+/// The memories whose value counts tenths: `%s` is the number with one decimal.
+pub const TENTHS_OPTIONS: std::ops::RangeInclusive<u16> = 310..=312;
 pub const SEAL_OPTIONS: std::ops::RangeInclusive<u16> = 300..=302;
 /// In the option texts, a skill's name is under its ID plus this (option IDs end far below).
 pub const OPTION_SKILL_NAMES: u16 = 20_000;
