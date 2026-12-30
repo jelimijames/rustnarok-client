@@ -4,9 +4,9 @@
 //! special popup, equip-all, emotions).
 
 use std::collections::HashMap;
-use std::io::{self, Read};
 #[cfg(not(target_arch = "wasm32"))]
 use std::io::Write;
+use std::io::{self, Read};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use web_time::{Duration, Instant};
@@ -505,6 +505,7 @@ const PING: u16 = 0x0187;
 pub const CHAR_PING: Duration = Duration::from_millis(12_000);
 /// How long a char or map connect waits for the server before giving up, so a server that drops packets can't hold
 /// the window for the OS's own timeout (about 75 s on macOS).
+#[cfg(not(target_arch = "wasm32"))]
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HC_NOTIFY_ZONESVR: u16 = 0x0AC5;
 const CH_MAKE_CHAR: u16 = 0x0A39;

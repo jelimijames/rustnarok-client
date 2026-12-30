@@ -525,7 +525,10 @@ impl QuestWindow {
     }
 
     pub fn save_hidden_to(&self, path: &Path) {
-        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, hidden_text(&self.hidden)));
+        let _ = path
+            .parent()
+            .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+            .and_then(|()| rustnarok_client::files::write(path, hidden_text(&self.hidden)));
     }
 
     /// Opens on In progress, at the top, with no quest picked.

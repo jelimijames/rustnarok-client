@@ -62,6 +62,8 @@ mod ambient;
 mod autohunt;
 mod battle_mode;
 mod battleground;
+// The page drives the client through its commands alone: no socket, no trace.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 mod control;
 mod draw;
 mod emotion;
@@ -73,6 +75,7 @@ mod hd;
 mod head_marks;
 mod helper;
 mod input;
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 mod mcp;
 mod memory_look;
 mod names;
@@ -1062,8 +1065,9 @@ struct Snaps {
 impl Snaps {
     /// As saved; a first run has only /skillsnap on.
     fn load() -> Self {
-        let saved =
-            |name: &str, default: bool| settings_path(name).and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map_or(default, |text| text.trim() == "1");
+        let saved = |name: &str, default: bool| {
+            settings_path(name).and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map_or(default, |text| text.trim() == "1")
+        };
         Self { snap: saved("snap", false), item: saved("itemsnap", false), skill: saved("skillsnap", true) }
     }
 }
@@ -3716,7 +3720,10 @@ fn switch_value(text: Option<&str>, default: bool) -> bool {
 
 pub(crate) fn save_switch(name: &str, on: bool) {
     if let Some(path) = settings_path(name) {
-        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
+        let _ = path
+            .parent()
+            .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+            .and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
     }
 }
 
@@ -5268,11 +5275,12 @@ impl App {
 
     /// Whether what's typed goes into a field: a phone then shows its keyboard.
     #[cfg(target_arch = "wasm32")]
-    fn takes_text(&self) -> bool {
+    fn takes_text(&self) -> u32 {
         match &self.scene {
-            Scene::Login | Scene::Prompt { .. } | Scene::CharMake(..) => true,
-            Scene::Game(game) => game.window_text_focused() || !game.chat.hidden && game.chat_mode.chat_line_open(),
-            _ => false,
+            Scene::Login | Scene::Prompt { .. } | Scene::CharMake(..) => 2,
+            Scene::Game(game) if game.window_text_focused() => 2,
+            Scene::Game(game) if !game.chat.hidden && game.chat_mode.chat_line_open() => 1,
+            _ => 0,
         }
     }
 
@@ -5597,6 +5605,8 @@ impl ApplicationHandler<NetEvent> for App {
         #[cfg(target_arch = "wasm32")]
         let attributes = {
             use winit::platform::web::WindowAttributesExtWebSys;
+            // The page's place is the browser's.
+            let _ = attributes;
             Window::default_attributes().with_canvas(Some(page_canvas())).with_prevent_default(true)
         };
         let window = event_loop.create_window(attributes.with_visible(!cfg!(windows))).expect("create window");
@@ -6235,7 +6245,9 @@ fn run(gpu_start: Option<Box<dyn FnOnce() -> render::Started>>) {
     let saved_view = if driven {
         SavedView::harness()
     } else {
-        settings_path("camera").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).map_or_else(SavedView::default, |text| SavedView::parse(&text))
+        settings_path("camera")
+            .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+            .map_or_else(SavedView::default, |text| SavedView::parse(&text))
     };
     let pc_job_names = lua::pc_job_names(&grf).unwrap_or_else(|error| {
         eprintln!("no job names: {error}");

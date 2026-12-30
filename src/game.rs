@@ -3242,7 +3242,10 @@ impl Game {
             chat::Command::Camera => {
                 self.camera_snap = !self.camera_snap;
                 if let Some(path) = settings_path("camerasnap") {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.camera_snap { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if self.camera_snap { "1" } else { "0" }));
                 }
                 self.option_said(messages, "camera", self.camera_snap);
                 Ok(())
@@ -3250,7 +3253,10 @@ impl Game {
             chat::Command::Zoom => {
                 let on = !self.camera_goal.zoom_out;
                 if let Some(path) = settings_path("zoomout") {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.camera_goal.zoom_out = on;
                 let distance = self.camera_goal.distance();
@@ -3261,7 +3267,10 @@ impl Game {
             chat::Command::NoCtrl => {
                 self.no_ctrl = !self.no_ctrl;
                 if let Some(path) = settings_path("noctrl") {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.no_ctrl { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if self.no_ctrl { "1" } else { "0" }));
                 }
                 self.option_said(messages, "noctrl", self.no_ctrl);
                 Ok(())
@@ -3269,7 +3278,10 @@ impl Game {
             chat::Command::SkillFail => {
                 self.skill_fail = !self.skill_fail;
                 if let Some(path) = settings_path("skillfail") {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.skill_fail { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if self.skill_fail { "1" } else { "0" }));
                 }
                 self.option_said(messages, "skillfail", self.skill_fail);
                 Ok(())
@@ -3282,8 +3294,10 @@ impl Game {
             chat::Command::Emblem => {
                 self.show_emblems = !self.show_emblems;
                 if let Some(path) = settings_path("emblem") {
-                    let _ =
-                        path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.show_emblems { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if self.show_emblems { "1" } else { "0" }));
                 }
                 self.option_said(messages, "emblem", self.show_emblems);
                 Ok(())
@@ -3296,7 +3310,10 @@ impl Game {
             chat::Command::NoShift => {
                 self.no_shift = !self.no_shift;
                 if let Some(path) = settings_path("noshift") {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.no_shift { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if self.no_shift { "1" } else { "0" }));
                 }
                 self.option_said(messages, "noshift", self.no_shift);
                 Ok(())
@@ -3309,7 +3326,10 @@ impl Game {
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.option_said(messages, name, on);
                 Ok(())
@@ -3326,7 +3346,10 @@ impl Game {
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.option_said(messages, name, on);
                 Ok(())
@@ -3340,7 +3363,10 @@ impl Game {
                 *on = !*on;
                 let on = *on;
                 if let Some(path) = settings_path(name) {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
                 }
                 self.option_said(messages, name, on);
                 Ok(())

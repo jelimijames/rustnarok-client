@@ -15,7 +15,8 @@ use winit::window::Window;
 use crate::screen;
 
 const SHADER: &str = r"
-struct Screen { size: vec2<f32> };
+// Padded: WebGL takes only blocks of 16 bytes.
+struct Screen { size: vec2<f32>, padding: vec2<f32> };
 @group(0) @binding(0) var<uniform> screen: Screen;
 @group(1) @binding(0) var image: texture_2d<f32>;
 @group(1) @binding(1) var image_sampler: sampler;
@@ -115,6 +116,8 @@ pub struct Gpu {
     /// How frames are drawn; the window's own format may lack the sRGB (`canvas_format`).
     pub config: wgpu::SurfaceConfiguration,
     canvas_format: wgpu::TextureFormat,
+    /// Whether two targets of one draw may blend each their own way: WebGL can't.
+    pub blends_apart: bool,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
@@ -194,6 +197,12 @@ fn device_descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>
     wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() }
 }
 
+/// The canvas's size as the shader reads it.
+fn screen_block() -> [f32; 4] {
+    let [width, height] = screen();
+    [width, height, 0.0, 0.0]
+}
+
 /// The window's size in pixels.
 fn pixels(window: &Window) -> winit::dpi::PhysicalSize<u32> {
     #[cfg(target_arch = "wasm32")]
@@ -230,7 +239,8 @@ impl Gpu {
         // Original assets are sRGB; keep them unchanged on screen.
         config.format = config.format.add_srgb_suffix();
         // A browser's WebGPU canvas isn't sRGB itself: it's drawn to through a view that is.
-        let canvas_format = surface.get_capabilities(&adapter).formats.into_iter().find(|&format| format == config.format).unwrap_or(config.format.remove_srgb_suffix());
+        let canvas_format =
+            surface.get_capabilities(&adapter).formats.into_iter().find(|&format| format == config.format).unwrap_or(config.format.remove_srgb_suffix());
         if canvas_format != config.format {
             config.view_formats.push(config.format);
         }
@@ -270,7 +280,7 @@ impl Gpu {
 
         let screen_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
-            contents: bytemuck::cast_slice(&screen()),
+            contents: bytemuck::cast_slice(&screen_block()),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let screen_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -328,6 +338,7 @@ impl Gpu {
             surface,
             config,
             canvas_format,
+            blends_apart: adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::INDEPENDENT_BLEND),
             device,
             queue,
             pipeline,
@@ -514,7 +525,7 @@ impl Gpu {
         self.config.height = size.height.max(1);
         self.surface.configure(&self.device, &wgpu::SurfaceConfiguration { format: self.canvas_format, ..self.config.clone() });
         crate::fit_screen([self.config.width, self.config.height], self.window.scale_factor());
-        self.queue.write_buffer(&self.screen_buffer, 0, bytemuck::cast_slice(&screen()));
+        self.queue.write_buffer(&self.screen_buffer, 0, bytemuck::cast_slice(&screen_block()));
         // Text rasterized for the old size would be blurry or wasteful now.
         self.texts.borrow_mut().clear();
     }

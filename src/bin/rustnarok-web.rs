@@ -193,7 +193,8 @@ mod web {
                 if let Some(port) = path.strip_prefix("/ws/") {
                     return self.pass_on(stream, reader, port, &headers);
                 }
-                let answer = if method == "GET" { self.answer(&path, query, &headers) } else { Answer { status: "405 Method Not Allowed", ..Answer::missing() } };
+                let answer =
+                    if method == "GET" { self.answer(&path, query, &headers) } else { Answer { status: "405 Method Not Allowed", ..Answer::missing() } };
                 let mut head = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n", answer.status, answer.kind, answer.body.len());
                 head += if answer.kept { "Cache-Control: private, max-age=31536000, immutable\r\n" } else { "Cache-Control: no-cache\r\n" };
                 if answer.gzipped {
@@ -212,7 +213,9 @@ mod web {
             if path == "/index" {
                 return Answer { gzipped: true, kept: true, ..Answer::of("text/plain; charset=utf-8", self.index.clone()) };
             }
-            let bytes = |body: io::Result<Vec<u8>>| body.map_or_else(|_| Answer::missing(), |body| Answer { kept: true, ..Answer::of("application/octet-stream", body) });
+            let bytes = |body: io::Result<Vec<u8>>| {
+                body.map_or_else(|_| Answer::missing(), |body| Answer { kept: true, ..Answer::of("application/octet-stream", body) })
+            };
             if let Some(file) = path.strip_prefix("/data/") {
                 let answer = self.grf.read(file);
                 if answer.is_ok()
@@ -338,7 +341,9 @@ mod web {
             };
             game.set_nodelay(true)?;
             let accepted = accept(header("sec-websocket-key"));
-            stream.write_all(format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accepted}\r\n\r\n").as_bytes())?;
+            stream.write_all(
+                format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accepted}\r\n\r\n").as_bytes(),
+            )?;
             // The client pings the servers itself every 12 s; a phone asleep hears nothing for a while.
             stream.set_read_timeout(None)?;
             let (mut down, mut from_game) = (stream.try_clone()?, game.try_clone()?);

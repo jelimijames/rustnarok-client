@@ -9,6 +9,9 @@ const show = (text, part) => {
   if (part !== undefined) steps.bar.style.width = `${Math.round(part * 100)}%`;
 };
 
+// `?gl` draws with WebGL 2 even where there's WebGPU, as a phone on the home network does.
+if (new URLSearchParams(location.search).has("gl")) Object.defineProperty(navigator, "gpu", { value: undefined });
+
 let version = "", index = "", scene = "start";
 /** Files a bundle brought, until the client asks for them. */
 const ready = new Map();
@@ -79,14 +82,24 @@ document.addEventListener("visibilitychange", () => {
 // ---- The phone's keyboard: what's typed in a hidden field goes to the client as keys. ----
 const keys = page("keys"), canvas = page("game");
 const HELD = "\u200b\u200b\u200b\u200b"; // Something to delete, or an empty field sends no Backspace.
-let wanted = false, before = HELD, touched = false;
+// 0: nothing takes letters, 1: the chat line does, 2: a field does. The chat line stays open while playing, so it asks
+// for the keyboard only as it opens; a field asks at every tap.
+let wanted = 0, asked = false, before = HELD, touched = false;
 const press = (key) => command(JSON.stringify({ cmd: "key", key }));
 const settle = () => { keys.value = before = HELD; };
 const follow = () => {
-  if (wanted && touched) { if (document.activeElement !== keys) { settle(); keys.focus({ preventScroll: true }); } }
-  else if (document.activeElement === keys) { keys.blur(); canvas.focus({ preventScroll: true }); }
+  if (touched && (wanted === 2 || wanted === 1 && asked)) { asked = false; if (document.activeElement !== keys) { settle(); keys.focus({ preventScroll: true }); } }
+  else if (!wanted && document.activeElement === keys) { keys.blur(); canvas.focus({ preventScroll: true }); }
 };
 document.addEventListener("pointerdown", (event) => { touched = event.pointerType === "touch"; }, true);
+// The keyboard covers the bottom of the page: the game moves up, by all of it for the chat line, half for a field.
+const lift = () => {
+  const view = window.visualViewport, covered = view ? Math.max(0, canvas.offsetHeight - view.height * view.scale) : 0;
+  const up = covered > 80 && document.activeElement === keys ? (wanted === 1 ? covered : covered / 2) : 0;
+  canvas.style.transform = up ? `translateY(${-Math.round(up)}px)` : "";
+};
+window.visualViewport?.addEventListener("resize", lift);
+for (const kind of ["focus", "blur"]) keys.addEventListener(kind, () => setTimeout(lift, 50));
 for (const kind of ["touchend", "pointerup"]) document.addEventListener(kind, () => { follow(); setTimeout(follow, 60); });
 keys.addEventListener("input", () => {
   const now = [...keys.value], was = [...before];
@@ -150,7 +163,7 @@ window.ro = {
   openPage: (url) => { if (/^https?:/.test(url)) window.open(url, "_blank", "noopener"); },
   copyText(text) { copied = text; navigator.clipboard?.writeText(text).catch(() => {}); },
   pastedText: () => copied,
-  typing(on) { if (wanted !== on) { wanted = on; if (!on) follow(); } },
+  typing(what) { if (wanted !== what) { asked = what > 0; wanted = what; follow(); } },
   progress(text) { if (text) show(text); else page("cover")?.remove(); },
   log: (text) => console.log(text),
   quit: () => location.reload(),

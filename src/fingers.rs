@@ -239,7 +239,13 @@ impl App {
             Key::PickUp => game.pick_up_nearest(),
             Key::Sit => game.toggle_sit(),
             Key::Page => game.pad.page = (game.pad.page + 1) % 4,
-            Key::Chat => game.chat.toggle_hidden(),
+            // The line to type in comes and goes with the window: nobody has an Enter to open it.
+            Key::Chat => {
+                game.chat.toggle_hidden();
+                if game.chat_mode.battle_line_open() == game.chat.hidden {
+                    game.chat_mode.toggle_line();
+                }
+            }
             Key::Slot(_) | Key::Quick(_) => {
                 if let Some(slot) = game.pad.slot(key, &game.hotkeys) {
                     game.tap_hotkey(slot, &self.messages);

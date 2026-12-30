@@ -45,6 +45,11 @@ mod tcp {
             Ok(())
         }
 
+        #[cfg(test)]
+        pub fn nodelay(&self) -> bool {
+            self.0.nodelay().unwrap()
+        }
+
         pub fn close(&self) {
             let _ = self.0.shutdown(Shutdown::Both);
         }

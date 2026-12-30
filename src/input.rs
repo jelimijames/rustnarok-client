@@ -907,7 +907,10 @@ impl App {
                 Some(button @ ("plus" | "minus")) => {
                     game.minimap_zoom = if button == "plus" { minimap::zoom_in(game.minimap_zoom) } else { minimap::zoom_out(game.minimap_zoom) };
                     if let Some(path) = settings_path("minimap_zoom") {
-                        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, game.minimap_zoom.to_string()));
+                        let _ = path
+                            .parent()
+                            .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                            .and_then(|()| rustnarok_client::files::write(path, game.minimap_zoom.to_string()));
                     }
                 }
                 Some("mini") => {

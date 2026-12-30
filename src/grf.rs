@@ -115,8 +115,7 @@ impl Grf {
             files.entries.push(entry);
         }
         files.settle();
-        let mut grf =
-            Self { archives: Vec::new(), files, overlay: HashMap::new(), decrypt: None, skin: Default::default(), aliases: HashMap::new() };
+        let mut grf = Self { archives: Vec::new(), files, overlay: HashMap::new(), decrypt: None, skin: Default::default(), aliases: HashMap::new() };
         grf.load_aliases();
         grf
     }

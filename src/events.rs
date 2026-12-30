@@ -434,8 +434,9 @@ impl App {
                     quest_window: {
                         let mut window = quest::QuestWindow::load();
                         window.filters = self.quest_filters.clone();
-                        window.tracker =
-                            settings_path("quest_tracker").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0");
+                        window.tracker = settings_path("quest_tracker")
+                            .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                            .is_none_or(|text| text.trim() != "0");
                         window
                     },
                     achievement_totals: net::AchievementTotals::default(),
@@ -563,21 +564,37 @@ impl App {
                     preview_figure: None,
                     head_emblems: Vec::new(),
                     bars_drawn: Vec::new(),
-                    no_shift: settings_path("noshift").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
-                    login_notices: settings_path("loginout").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
-                    no_talk: settings_path("notalkmsg").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
-                    no_guild_talk: settings_path("notalkmsg2").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
-                    show_emblems: settings_path("emblem").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    no_shift: settings_path("noshift")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_some_and(|text| text.trim() == "1"),
+                    login_notices: settings_path("loginout")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_none_or(|text| text.trim() != "0"),
+                    no_talk: settings_path("notalkmsg")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_some_and(|text| text.trim() == "1"),
+                    no_guild_talk: settings_path("notalkmsg2")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_some_and(|text| text.trim() == "1"),
+                    show_emblems: settings_path("emblem")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_none_or(|text| text.trim() != "0"),
                     gold_pc: None,
-                    show_gold_pc: settings_path("goldpc").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    show_gold_pc: settings_path("goldpc")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_none_or(|text| text.trim() != "0"),
                     unknown_names: HashSet::new(),
                     hover_block: None,
                     skill_sent: None,
                     right_moved: false,
                     companion_mark: None,
-                    camera_snap: settings_path("camerasnap").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_some_and(|text| text.trim() == "1"),
+                    camera_snap: settings_path("camerasnap")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_some_and(|text| text.trim() == "1"),
                     no_ctrl: settings_path("noctrl").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
-                    skill_fail: settings_path("skillfail").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).is_none_or(|text| text.trim() != "0"),
+                    skill_fail: settings_path("skillfail")
+                        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+                        .is_none_or(|text| text.trim() != "0"),
                     show_miss: saved_switch("miss", true),
                     state_info: saved_switch("stateinfo", true),
                     minimap_buttons: saved_switch("minimap", true),
@@ -779,8 +796,7 @@ impl App {
     pub(crate) fn show_loading(&mut self, target: LoadTarget) {
         let Some(gpu) = &self.gpu else { return };
         let image = (!self.loading_images.is_empty()).then(|| {
-            let pick =
-                web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().subsec_nanos() as usize % self.loading_images.len();
+            let pick = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().subsec_nanos() as usize % self.loading_images.len();
             gpu.try_load_texture(&self.grf, &self.loading_images[pick], true).ok()
         });
         self.loading = Some(Loading { image: image.flatten(), shown: false, target });

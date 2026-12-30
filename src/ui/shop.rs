@@ -1111,7 +1111,8 @@ pub fn kept_whole(path: &std::path::Path) -> bool {
 }
 
 pub fn keep_whole(path: &std::path::Path, on: bool) {
-    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
+    let _ =
+        path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if on { "1" } else { "0" }));
 }
 
 /// A row tooltip's left edge for the pointer at `x` in the window: 40, then a step of 32 for each 32 px past it.

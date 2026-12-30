@@ -101,7 +101,10 @@ impl Mode {
     }
 
     pub fn save_to(&self, path: &Path) {
-        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if self.on { "1" } else { "0" }));
+        let _ = path
+            .parent()
+            .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+            .and_then(|()| rustnarok_client::files::write(path, if self.on { "1" } else { "0" }));
     }
 
     fn path() -> Option<PathBuf> {

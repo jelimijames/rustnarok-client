@@ -673,6 +673,44 @@ fn effect_vertex(feet: vec3<f32>, offset: vec2<f32>, uv: vec2<f32>, tint: vec4<f
 
 /// The fragment shaders that write what glows, and how it adds up.
 const GLOWING: [&str; 5] = ["effect_fs", "effect_add_fs", "spark_fs", "shape_fs", "shape_add_fs"];
+/// The shader for WebGL. It has no interpolation across the screen: a sprite's `screen_y` is divided per pixel instead.
+/// And it blends both targets the same way: every fragment says what glows, most of them
+/// nothing at all, and an effect's glow is worth as much blended as its colour as added up by itself.
+fn blending_alike(shader: &str) -> String {
+    let mut whole = String::from("struct AlikeColor { @location(0) color: vec4<f32>, @location(1) glow: vec4<f32> };\n");
+    whole += "struct AlikeSprite { @location(0) color: vec4<f32>, @location(1) glow: vec4<f32>, @builtin(frag_depth) depth: f32 };\n";
+    whole += "fn alike_glow(out: EffectColor) -> vec4<f32> { return vec4(out.glow.rgb / max(out.color.a, 0.01), out.color.a); }\n";
+    let shader = [
+        ("@interpolate(linear) screen_y", "screen_y"),
+        ("out.screen_y = out.position.y / out.position.w;", "out.screen_y = out.position.y;"),
+        ("(in.plane.y - in.screen_y)", "(in.plane.y - in.screen_y * in.position.w)"),
+    ]
+    .into_iter()
+    .fold(shader.to_owned(), |shader, (from, to)| shader.replacen(from, to, 1));
+    for line in shader.lines() {
+        let entry = line.strip_prefix("@fragment fn ").and_then(|rest| {
+            let (name, rest) = rest.split_once("(in: ")?;
+            let (input, rest) = rest.split_once(") -> ")?;
+            let (output, body) = rest.split_once(" {")?;
+            Some((name, input, output, body))
+        });
+        let Some((name, input, output, body)) = entry else {
+            whole += line;
+            whole.push('\n');
+            continue;
+        };
+        let (gives, made) = match output {
+            "EffectColor" => ("AlikeColor", "AlikeColor(out.color, alike_glow(out))"),
+            "SpriteFragment" => ("AlikeSprite", "AlikeSprite(out.color, vec4(0.0), out.depth)"),
+            _ => ("AlikeColor", "AlikeColor(out, vec4(0.0))"),
+        };
+        let output = output.trim_start_matches("@location(0) ");
+        whole += &format!("@fragment fn {name}(in: {input}) -> {gives} {{ let out = {name}_alike(in); return {made}; }}\n");
+        whole += &format!("fn {name}_alike(in: {input}) -> {output} {{{body}\n");
+    }
+    whole
+}
+
 const GLOW_ADDS: wgpu::BlendState = {
     let part = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
     wgpu::BlendState { color: part, alpha: part }
@@ -1062,7 +1100,8 @@ impl World {
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
         });
 
-        let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("world"), source: wgpu::ShaderSource::Wgsl(SHADER.into()) });
+        let source = if gpu.blends_apart { SHADER.into() } else { blending_alike(SHADER).into() };
+        let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("world"), source: wgpu::ShaderSource::Wgsl(source) });
         let layout = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&globals_layout), Some(&gpu.texture_layout), Some(&gpu.texture_layout)],
@@ -1103,8 +1142,11 @@ impl World {
                         // Only the effects' own shaders write what glows; it all adds up.
                         Some(wgpu::ColorTargetState {
                             format: crate::hd::GLOW_FORMAT,
-                            blend: Some(GLOW_ADDS),
-                            write_mask: if GLOWING.contains(&fragment) { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() },
+                            blend: if gpu.blends_apart { Some(GLOW_ADDS) } else { blend },
+                            write_mask: match gpu.blends_apart && !GLOWING.contains(&fragment) {
+                                true => wgpu::ColorWrites::empty(),
+                                false => wgpu::ColorWrites::ALL,
+                            },
                         }),
                     ],
                 }),
@@ -3031,6 +3073,10 @@ mod tests {
     #[test]
     fn the_shaders_are_sound() {
         crate::hd::check(SHADER);
+        let alike = blending_alike(SHADER);
+        crate::hd::check(&alike);
+        assert!(!alike.contains("linear") && alike.matches("screen_y").count() == 3 && !SHADER.contains("in.position.w"));
+        assert_eq!(alike.matches("@fragment").count(), alike.matches("_alike(in: ").count(), "every fragment got its glow");
     }
 
     #[test]

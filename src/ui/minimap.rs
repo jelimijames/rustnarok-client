@@ -358,7 +358,11 @@ impl View {
 
 /// The mode last saved (`minimap_view`, next to `minimap_zoom`), as `View::kept`; see-through when there is none.
 pub fn saved_view() -> View {
-    crate::settings_path("minimap_view").and_then(|path| rustnarok_client::files::read_to_string(path).ok()).and_then(|text| View::parse(&text)).unwrap_or_default().kept()
+    crate::settings_path("minimap_view")
+        .and_then(|path| rustnarok_client::files::read_to_string(path).ok())
+        .and_then(|text| View::parse(&text))
+        .unwrap_or_default()
+        .kept()
 }
 
 /// Keeps the mode with the settings, as the game keeps `M_MINIMAPARGB`: hidden is never saved.

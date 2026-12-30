@@ -225,7 +225,10 @@ pub fn load_view() -> bool {
 
 pub fn save_view(simple: bool) {
     let Some(path) = view_path() else { return };
-    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, if simple { "1" } else { "0" }));
+    let _ = path
+        .parent()
+        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+        .and_then(|()| rustnarok_client::files::write(path, if simple { "1" } else { "0" }));
 }
 
 /// The tab for skills no tree of the line holds (a Wedding Ring's, an adopted family's, cards'), after the line's.

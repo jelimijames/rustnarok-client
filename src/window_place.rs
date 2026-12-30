@@ -236,7 +236,8 @@ impl Kept {
         if self.changed.take().is_some()
             && let Some(path) = path()
         {
-            let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, self.place.text()));
+            let _ =
+                path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, self.place.text()));
         }
     }
 }

@@ -145,10 +145,10 @@ fn connects_to_the_char_and_map_servers_with_nodelay() {
     let server = CharServer { ip: [127, 0, 0, 1], port, name: String::new(), users: 0, kind: 0, new: 0 };
     let login = LoginAccepted { login_id1: 1, account_id: 2, login_id2: 3, sex: 0, web_token: String::new(), char_servers: Vec::new() };
     let char_session = CharSession::connect(&server, &login, |_| {}).unwrap();
-    assert!(char_session.stream.nodelay().unwrap());
+    assert!(char_session.stream.nodelay());
     let ticket = MapTicket { address: ([127, 0, 0, 1], port), account_id: 2, character_id: 4, login_id1: 1, sex: 0 };
     let map_session = MapSession::connect(&ticket, 0, |_| {}).unwrap();
-    assert!(map_session.stream.0.nodelay().unwrap());
+    assert!(map_session.stream.0.nodelay());
 }
 
 #[test]

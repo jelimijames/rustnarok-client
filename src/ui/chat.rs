@@ -2243,7 +2243,10 @@ impl Chat {
     }
 
     pub fn save_to(&self, path: &Path) {
-        let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, tabs_text(&self.tabs, &self.torn, self.locked)));
+        let _ = path
+            .parent()
+            .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+            .and_then(|()| rustnarok_client::files::write(path, tabs_text(&self.tabs, &self.torn, self.locked)));
     }
 
     /// Closes the battle-mode line: the typed text stays in the box until a key no shortcut takes, and the

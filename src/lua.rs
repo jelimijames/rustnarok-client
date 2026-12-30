@@ -2623,6 +2623,8 @@ fn raw_bytes(value: &mlua::Value) -> Option<Vec<u8>> {
 /// Lua 5.1 stores every number as a double; only whole ones are taken.
 fn number(value: &mlua::Value) -> Option<i64> {
     match value {
+        // An i32 in the browser.
+        #[allow(clippy::useless_conversion)]
         mlua::Value::Integer(n) => Some(i64::from(*n)),
         mlua::Value::Number(n) if n.fract() == 0.0 => format!("{n:.0}").parse().ok(),
         _ => None,

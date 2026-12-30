@@ -72,7 +72,7 @@ extern "C" {
     pub fn pasted_text() -> String;
     /// Shows or hides the phone's keyboard: whether the client has a field to type in.
     #[wasm_bindgen(js_namespace = ro)]
-    pub fn typing(on: bool);
+    pub fn typing(what: u32);
     /// Loading is over (the page takes its cover off), or what it's at.
     #[wasm_bindgen(js_namespace = ro)]
     pub fn progress(text: &str);

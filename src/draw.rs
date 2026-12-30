@@ -142,7 +142,10 @@ impl App {
                 if let Some(slot) = select.changed_selection()
                     && let Some(path) = settings_path("char_slot")
                 {
-                    let _ = path.parent().map_or(Ok(()), rustnarok_client::files::create_dir_all).and_then(|()| rustnarok_client::files::write(path, slot.to_string()));
+                    let _ = path
+                        .parent()
+                        .map_or(Ok(()), rustnarok_client::files::create_dir_all)
+                        .and_then(|()| rustnarok_client::files::write(path, slot.to_string()));
                 }
                 for path in select.job_icons() {
                     self.icons.entry(path.clone()).or_insert_with(|| gpu.try_load_texture(&self.grf, &path, false).ok());
