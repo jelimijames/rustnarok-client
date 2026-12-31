@@ -1714,6 +1714,8 @@ enum Pace {
 pub struct Digits {
     digits: Vec<Texture>,
     pub miss: Texture,
+    /// The HD-2D look's burst behind a critical (`HD2D\effect\critical_burst.png`), in place of msg.spr's.
+    pub burst: Option<Texture>,
 }
 
 impl Digits {
@@ -1726,7 +1728,9 @@ impl Digits {
         }
         let messages = Spr::parse(&grf.read("data\\sprite\\이팩트\\msg.spr").ok()?).ok()?;
         let frame = |index: usize| messages.image(0, index, None).or_else(|| messages.image(1, index, None)).map(|image| gpu.texture(&image, false));
-        Some(Self { digits, miss: frame(0)? })
+        let burst = grf.read("hd2d\\effect\\critical_burst.png").ok().and_then(|bytes| image::load_from_memory(&bytes).ok());
+        let burst = burst.map(|image| gpu.texture(&image.to_rgba8(), false));
+        Some(Self { digits, miss: frame(0)?, burst })
     }
 
     /// The glyphs of `number` (`number_glyphs`) centered on the anchor: texture, top-left offset and size in sprite

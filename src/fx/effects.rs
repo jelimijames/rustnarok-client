@@ -6625,6 +6625,15 @@ impl Effects {
             let alpha = glow_alpha(str_frame(now.duration_since(blessing.start))) / 255.0;
             let tint = [f32::from(GLOW_COLOR[0]) / 255.0, f32::from(GLOW_COLOR[1]) / 255.0, f32::from(GLOW_COLOR[2]) / 255.0, alpha];
             let corner = |x: f32, z: f32, uv: [f32; 2]| MeshVertex { position: [at[0] + x, at[1] + 0.2, at[2] + z], uv, tint };
+            // A square with hard edges in the game; a round pool of light with the HD-2D look.
+            if crate::hd::on() {
+                const SIDES: u32 = 24;
+                let rim = |side: u32| {
+                    let (sin, cos) = (std::f32::consts::TAU * side as f32 / SIDES as f32).sin_cos();
+                    MeshVertex { tint: [tint[0], tint[1], tint[2], 0.0], ..corner(GLOW_HALF * 1.2 * cos, GLOW_HALF * 1.2 * sin, [0.5, 0.9]) }
+                };
+                return Some((texture, (0..SIDES).flat_map(|side| [corner(0.0, 0.0, [0.5, 0.9]), rim(side), rim(side + 1)]).collect(), true));
+            }
             let [a, b, c, d] = [
                 corner(-GLOW_HALF, -GLOW_HALF, [0.0, 0.0]),
                 corner(GLOW_HALF, -GLOW_HALF, [1.0, 0.0]),

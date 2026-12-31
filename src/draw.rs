@@ -1372,7 +1372,12 @@ impl App {
                     }
                     DamageKind::Critical => {
                         let mut parts = Vec::new();
-                        if let Some(sprite) = message_sprite {
+                        if let Some(texture) = digits.burst.as_ref().filter(|_| crate::hd::on()) {
+                            let motion = actor::burst(ticks);
+                            let size = [68.0, 51.0].map(|value| value * motion.scale);
+                            let corner = size.map(|value| -value / 2.0);
+                            parts.push((texture, at(&motion), corner, size, [1.0, 1.0, 1.0, motion.alpha], 0.0, DepthLayer::default()));
+                        } else if let Some(sprite) = message_sprite {
                             let motion = actor::burst(ticks);
                             let tint = [0xAA as f32 / 255.0, 0xAA as f32 / 255.0, 0xAA as f32 / 255.0, motion.alpha];
                             let anchor = at(&motion);
