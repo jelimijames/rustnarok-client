@@ -3698,6 +3698,7 @@ impl App {
                 {
                     game.play_cast_aura(gpu, grf, table, effect, source, cast_ms);
                     if effects::is_cast_aura(effect) {
+                        game.effects.cast_in(skill, effect);
                         game.effects.play_aura(gpu, grf, (source != game.account_id).then_some(source), effect, cast_ms, Instant::now());
                     }
                 }
@@ -3891,7 +3892,7 @@ impl App {
                         game.play_effect(gpu, grf, table, effect, act.source);
                         // A cast aura blooms on the caster again with the damage (Jupitel Thunder, Earth Spike).
                         if effects::is_cast_aura(effect) {
-                            game.effects.bloom_aura(gpu, grf, (act.source != me).then_some(act.source), effect, Instant::now());
+                            game.effects.bloom_aura(gpu, grf, (act.source != me).then_some(act.source), skill, effect, Instant::now());
                         }
                     }
                     if skill == effects::CANNON_SPEAR {
@@ -4070,7 +4071,7 @@ impl App {
                             game.play_effect(gpu, grf, table, effect, unit);
                             // A cast aura blooms again with the use (Arrullo's blue one, Change Material's green).
                             if effects::is_cast_aura(effect) {
-                                game.effects.bloom_aura(gpu, grf, (unit != game.account_id).then_some(unit), effect, Instant::now());
+                                game.effects.bloom_aura(gpu, grf, (unit != game.account_id).then_some(unit), skill, effect, Instant::now());
                             }
                         }
                     }

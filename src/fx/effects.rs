@@ -11,6 +11,7 @@ use rustnarok_client::grf::Grf;
 use rustnarok_client::model::Rsm;
 
 use crate::actor::{Placed, SpriteSet, Timing};
+use crate::cast_circle::{self, Circle};
 use crate::prims::{
     balls, blitz, body, bolts, boomerang, brawl, burst, cells, chi, circle, crowds, dancer, elemental, emblems, first, gaia, ground, guard, holes, huujin,
     kicks, knight, linker, map_looks, mechanic, monk, notes, painter, petals, portal, sage, shafts, shards, sheet, sight, sniper, snow, songs, soul, souls,
@@ -1519,6 +1520,8 @@ struct Banded {
     extra: [f32; 2],
     /// Heal's sparkles: the tick each starts and where on the ground, from the feet.
     sparkles: Vec<(u32, [f32; 2])>,
+    /// A cast aura's circle in the HD-2D look.
+    circle: Option<Circle>,
 }
 
 /// The couple and blue casting auras: the blooming bands of Heal's cast in pink and in blue.
@@ -1775,6 +1778,50 @@ fn aura_look(effect: u32) -> (&'static str, [u8; 3], bool) {
     }
 }
 
+/// A cast aura's circle in the HD-2D look: its picture (`cast_circle::picture_path`) and its colour.
+fn circle_look(effect: u32) -> (&'static str, [u8; 3]) {
+    match effect {
+        54 => ("water", [0x4C, 0x9C, 0xFF]),
+        55 => ("fire", [0xFF, 0x6A, 0x24]),
+        56 => ("earth", [0x9A, 0xD0, 0x40]),
+        57 => ("wind", [0xFF, 0xE0, 0x48]),
+        58 => ("holy", [0xFF, 0xF0, 0xC0]),
+        59 => ("poison", [0xB4, 0x58, 0xFF]),
+        SHADOW_CAST | DARK_CASTING => ("shadow", [0x8A, 0x4C, 0xFF]),
+        BUBBLE_CAST => ("water", [0x7C, 0xB0, 0xFF]),
+        HOMUN_CASTING | COUPLE_CASTING => ("arcane", [0xFF, 0x68, 0xB8]),
+        BLUE_CASTING => ("arcane", [0x68, 0x84, 0xFF]),
+        GREEN_CASTING => ("arcane", [0x64, 0xFF, 0x78]),
+        COMET_CAST => ("arcane", [0x78, 0xA8, 0xFF]),
+        MAELSTROM_CAST => ("water", [0x34, 0xA4, 0xD8]),
+        CLEARANCE_CAST => ("holy", [0xA4, 0xCD, 0xFE]),
+        VARETYR_CAST => ("wind", [0x64, 0xC0, 0xFF]),
+        EARTH_CAST => ("earth", [0xE8, 0xB4, 0x48]),
+        EARTH_DRIVE_CAST => ("earth", [0xD0, 0x8C, 0x4C]),
+        CART_CAST => ("arcane", [0xF4, 0xBB, 0x7C]),
+        JACK_CAST => ("water", [0xB8, 0xDC, 0xFF]),
+        1872 => ("shadow", [0x90, 0x88, 0xB0]),
+        1876 => ("wind", [0x7D, 0xE0, 0xB4]),
+        1902 | 1910 | 1918 | 1938 => ("arcane", [0x70, 0xE0, 0xFF]),
+        1923 => ("fire", [0xFF, 0x48, 0x20]),
+        FRAMI_CAST => ("holy", [0x70, 0x90, 0xFF]),
+        1959 => ("wind", [0xFF, 0xE0, 0x48]),
+        1963 => ("water", [0x41, 0x8D, 0xFF]),
+        1986 => ("fire", [0xFF, 0x50, 0x30]),
+        1998 => ("earth", [0xD8, 0xC0, 0x48]),
+        2240 => ("shadow", [0xFF, 0x30, 0x40]),
+        2249 => ("earth", [0xE0, 0x96, 0x60]),
+        2255 => ("holy", [0xFF, 0xC6, 0x5B]),
+        _ => ("arcane", [0xFF, 0xDC, 0x8C]),
+    }
+}
+
+/// The circle's colour at an age: Tetra Vortex's goes round the four elements, as its cones do.
+fn circle_colour(effect: u32, age: u32) -> [f32; 3] {
+    let color = if effect == TETRA_CASTING { aura_colour(effect, 0, age) } else { circle_look(effect).1 };
+    color.map(|channel| f32::from(channel) / 255.0)
+}
+
 fn aura_texture(effect: u32) -> String {
     format!("data\\texture\\effect\\{}.tga", aura_look(effect).0)
 }
@@ -1973,6 +2020,11 @@ fn is_bloom(effect: u32) -> bool {
 }
 
 impl Banded {
+    /// Its age in ticks.
+    fn age(&self, now: Instant) -> f32 {
+        now.saturating_duration_since(self.start).as_secs_f32() * 1000.0 / HIT_TICK_MS
+    }
+
     /// A blooming aura's bands at a tick, with their set and the height along each.
     fn bloom_bands(&self, age: u32) -> Vec<(usize, Band, Vec<f32>)> {
         (0..bloom_sets(self.effect))
@@ -2299,6 +2351,8 @@ pub struct Effects {
     unit_worlds: HashMap<u32, u32>,
     hits: Vec<HitSpark>,
     auras: Vec<Banded>,
+    /// The aura each skill was last cast in, for its release's circle.
+    cast_looks: HashMap<u16, u32>,
     /// The game's hand-made effects (Soul Strike's ghosts, Fire Ball's balls, spikes…), the ghost sprite's layers, the
     /// fire ball's frame by frame, and the camera's turn in degrees (fire balls turn with it).
     prims: crate::prims::Prims,
@@ -5283,6 +5337,7 @@ impl Effects {
                 turns,
                 extra,
                 sparkles: if healing { heal_sparkles(random) } else { Vec::new() },
+                circle: None,
             });
         }
         for part in table.parts.get(&id).into_iter().flatten() {
@@ -5341,6 +5396,14 @@ impl Effects {
     /// Hits landing by `now` stay where their targets' feet are (`position_of`), and their sparks' paths are worked out
     /// over the ground there (`ground_at(x, z)`: the ground's height in the world).
     pub fn settle_hits(&mut self, now: Instant, position_of: impl Fn(Option<u32>) -> Option<Vector>, ground_at: impl Fn(f32, f32) -> f32) {
+        for aura in &mut self.auras {
+            let age = aura.age(now);
+            if let (Some(circle), Some(feet)) = (&mut aura.circle, aura.anchor.place(&position_of))
+                && let Some(shape) = cast_circle::shape(circle.release, aura.ticks, age)
+            {
+                circle.settle(&shape, feet, &ground_at);
+            }
+        }
         self.prims.first.advance(now, &ground_at);
         self.prims.crowds.advance(now, &position_of, &ground_at, |n| pick(0, n.saturating_sub(1)));
         self.prims.cells.advance(now, &ground_at, |n| pick(0, n.saturating_sub(1)));
@@ -5364,6 +5427,11 @@ impl Effects {
         }
     }
 
+    /// A skill is cast in this aura: its release's circle takes it too.
+    pub fn cast_in(&mut self, skill: u16, effect: u32) {
+        self.cast_looks.insert(skill, effect);
+    }
+
     /// A cast's aura (12 or 54–59) on a unit (None = the player) for a cast of `cast_ms`, replacing its last one.
     pub fn play_aura(&mut self, gpu: &Gpu, grf: &Grf, unit: Option<u32>, effect: u32, cast_ms: u32, start: Instant) {
         // Both pictures, so /mineffect can change while it runs.
@@ -5379,17 +5447,42 @@ impl Effects {
         }
         let anchor = Anchor::Unit(unit);
         self.auras.retain(|aura| !(is_cast_aura(aura.effect) && matches!(aura.anchor, Anchor::Unit(each) if each == unit)));
-        self.auras.push(Banded { effect, anchor, start, ticks: aura_ticks(effect, cast_ms), turns: [0.0; 3], extra: [0.0; 2], sparkles: Vec::new() });
+        self.auras.push(Banded {
+            effect,
+            anchor,
+            start,
+            ticks: aura_ticks(effect, cast_ms),
+            turns: [0.0; 3],
+            extra: [0.0; 2],
+            sparkles: Vec::new(),
+            circle: Some(Circle::new(effect, false)),
+        });
+        self.load_circle(gpu, grf, effect);
+    }
+
+    /// The pictures of an aura's circle (`cast_circle`); without them the aura keeps its cones.
+    fn load_circle(&mut self, gpu: &Gpu, grf: &Grf, effect: u32) {
+        let path = cast_circle::picture_path(circle_look(effect).0);
+        self.textures.entry(path).or_insert_with_key(|path| {
+            let image = image::load_from_memory(&grf.read(path).ok()?).ok()?.to_rgba8();
+            Some(gpu.texture(&image, true))
+        });
+        self.textures.entry(cast_circle::TONGUES.to_owned()).or_insert_with(|| gpu.try_load_texture(grf, cast_circle::TONGUES, true).ok());
     }
 
     /// A cast aura launched again with a skill's damage: it blooms for its own length, beside any cast's aura.
-    pub fn bloom_aura(&mut self, gpu: &Gpu, grf: &Grf, unit: Option<u32>, effect: u32, start: Instant) {
+    pub fn bloom_aura(&mut self, gpu: &Gpu, grf: &Grf, unit: Option<u32>, skill: u16, effect: u32, start: Instant) {
         // Both pictures, so /mineffect can change while it runs.
         for set in 0..aura_sets(effect) {
             for texture in [aura_drawn_texture(effect, set, false), aura_drawn_texture(effect, set, true)] {
                 self.textures.entry(texture.clone()).or_insert_with(|| gpu.try_load_texture(grf, &texture, true).ok());
             }
         }
+        // The circle leaves in the element it was cast in, not in the plain yellow of the cones.
+        let look = match self.cast_looks.get(&skill) {
+            Some(&cast) if effect == 12 => cast,
+            _ => effect,
+        };
         self.auras.push(Banded {
             effect,
             anchor: Anchor::Unit(unit),
@@ -5398,7 +5491,9 @@ impl Effects {
             turns: [0.0; 3],
             extra: [0.0; 2],
             sparkles: Vec::new(),
+            circle: Some(Circle::new(look, true)),
         });
+        self.load_circle(gpu, grf, look);
     }
 
     /// A Chase Walk print (326 left, 327 right) where our walker stands, turned `heading` degrees.
@@ -6674,7 +6769,23 @@ impl Effects {
             Some((texture, hit.ring(hit.tick(now), at), false))
         });
         let min = self.min;
-        let auras = self.auras.iter().filter(|aura| aura.start <= now && self.shows(aura.effect)).flat_map(|aura| {
+        // In the HD-2D look a cast's aura is a circle on the ground.
+        let circle_of = |aura: &Banded| {
+            let look = aura.circle.as_ref().filter(|_| crate::hd::on())?.effect;
+            self.textures.get(&cast_circle::picture_path(circle_look(look).0)).and_then(Option::as_ref)
+        };
+        let circles = self.auras.iter().filter(|aura| aura.start <= now && self.shows(aura.effect)).filter_map(|aura| {
+            let (texture, circle) = (circle_of(aura)?, aura.circle.as_ref()?);
+            let (shape, feet) = (cast_circle::shape(circle.release, aura.ticks, aura.age(now))?, aura.anchor.place(&position_of)?);
+            let color = circle_colour(circle.effect, aura.age(now) as u32);
+            // A shade of its own under the light, so it's seen on bright ground too.
+            let shade = (texture, circle.disc(&shape, feet, color.map(|channel| channel * 0.22), 0.6), false);
+            let light = (texture, circle.disc(&shape, feet, color, 1.0), true);
+            let tongues = self.textures.get(cast_circle::TONGUES).and_then(Option::as_ref).map(|texture| (texture, circle.tongues(&shape, feet, color), true));
+            Some([Some(shade), Some(light), tongues])
+        });
+        let circles = circles.flatten().flatten().collect::<Vec<_>>();
+        let auras = self.auras.iter().filter(|aura| aura.start <= now && self.shows(aura.effect) && circle_of(aura).is_none()).flat_map(|aura| {
             let age = (now.duration_since(aura.start).as_secs_f32() * 1000.0 / HIT_TICK_MS) as u32;
             let (_, _, additive) = aura_look(aura.effect);
             let at = aura.anchor.place(&position_of);
@@ -6939,7 +7050,7 @@ impl Effects {
                     .filter_map(|wall| Some((self.textures.get(wall.texture)?.as_ref()?, wall.vertices, wall.additive))),
             )
             .filter(|_| !self.only_forced);
-        rings.chain(models).chain(hits).chain(auras).chain(forced_walls).chain(prims).collect()
+        rings.chain(models).chain(hits).chain(circles).chain(auras).chain(forced_walls).chain(prims).collect()
     }
 
     /// What's drawn flat on the screen over units now (COLDHIT's shards and smoke): texture, the unit's feet, and the
@@ -8250,6 +8361,7 @@ mod tests {
             turns,
             extra,
             sparkles: Vec::new(),
+            circle: None,
         };
         // Safety Wall: three nested walls (34, 37, 40 tall; radii 3.6, 3.3, 3.0), lean 90, closed.
         let safety = banded(315, [10.0, 20.0, 30.0], [0.0; 2]);
@@ -8733,7 +8845,16 @@ mod tests {
         );
         assert!(sparkles.iter().all(|(_, [x, z])| x.abs() <= 6.0 && z.abs() <= 6.0));
         assert!(sparkle_at(0).is_some() && sparkle_at(SPARKLE_TICKS).is_none());
-        let heal = Banded { effect: 312, anchor: Anchor::Unit(None), start: Instant::now(), ticks: 100, turns: [10.0, 200.0, 0.0], extra: [0.0; 2], sparkles };
+        let heal = Banded {
+            effect: 312,
+            anchor: Anchor::Unit(None),
+            start: Instant::now(),
+            ticks: 100,
+            turns: [10.0, 200.0, 0.0],
+            extra: [0.0; 2],
+            sparkles,
+            circle: None,
+        };
         let walls = heal.bands(15);
         assert_eq!(
             walls.iter().map(|(band, _)| (band.radius, band.lean, band.height, band.turn, band.alpha)).collect::<Vec<_>>(),
@@ -9405,7 +9526,8 @@ mod tests {
         // each makes 8 bands (two sets of 4) with heights 20, 19, 18, 17 in each set.
         let now = Instant::now();
         for &id in &auras {
-            let banded = Banded { effect: id, anchor: Anchor::Unit(None), start: now, ticks: 100, turns: [0.0; 3], extra: [0.0; 2], sparkles: Vec::new() };
+            let banded =
+                Banded { effect: id, anchor: Anchor::Unit(None), start: now, ticks: 100, turns: [0.0; 3], extra: [0.0; 2], sparkles: Vec::new(), circle: None };
             let bands = banded.bands(0);
             assert_eq!(bands.len(), 8);
             let heights: Vec<f32> = bands.iter().map(|(shape, _)| shape.height).collect();
@@ -9422,6 +9544,7 @@ mod tests {
             turns: [0.0; 3],
             extra: [0.0; 2],
             sparkles: Vec::new(),
+            circle: None,
         });
         effects.auras.retain(|aura| !(is_cast_aura(aura.effect) && matches!(aura.anchor, Anchor::Unit(each) if each == Some(42))));
         effects.auras.push(Banded {
@@ -9432,6 +9555,7 @@ mod tests {
             turns: [0.0; 3],
             extra: [0.0; 2],
             sparkles: Vec::new(),
+            circle: None,
         });
         assert_eq!(effects.auras.len(), 1);
         assert_eq!(effects.auras[0].effect, 1902);
@@ -9458,8 +9582,16 @@ mod tests {
     fn eight_more_cast_auras_bloom_in_their_looks() {
         let auras = [1932, 1938, 1959, 1963, 1986, 1998, 2240, 2249];
         let now = Instant::now();
-        let banded =
-            |effect: u32| Banded { effect, anchor: Anchor::Unit(None), start: now, ticks: 100, turns: [0.0; 3], extra: [0.0; 2], sparkles: Vec::new() };
+        let banded = |effect: u32| Banded {
+            effect,
+            anchor: Anchor::Unit(None),
+            start: now,
+            ticks: 100,
+            turns: [0.0; 3],
+            extra: [0.0; 2],
+            sparkles: Vec::new(),
+            circle: None,
+        };
         for &id in &auras {
             assert!(is_cast_aura(id) && is_banded(id), "{id}");
             assert_eq!([aura_ticks(id, 0), aura_ticks(id, 500), aura_ticks(id, 2000)], [56, 56, 125], "{id}");
@@ -9508,7 +9640,8 @@ mod tests {
         assert_eq!([aura_ticks(2255, 0), aura_ticks(2255, 500), aura_ticks(2255, 2000)], [56, 56, 125]);
         assert_eq!(aura_look(2255), ("ring_white", [0xFF, 0xC6, 0x5B], true));
         let now = Instant::now();
-        let banded = Banded { effect: 2255, anchor: Anchor::Unit(None), start: now, ticks: 100, turns: [0.0; 3], extra: [0.0; 2], sparkles: Vec::new() };
+        let banded =
+            Banded { effect: 2255, anchor: Anchor::Unit(None), start: now, ticks: 100, turns: [0.0; 3], extra: [0.0; 2], sparkles: Vec::new(), circle: None };
         let heights: Vec<f32> = banded.bands(0).iter().map(|(shape, _)| shape.height).collect();
         assert_eq!(heights, [20.0, 19.0, 18.0, 17.0, 20.0, 19.0, 18.0, 17.0]);
         let table = Table::load();
@@ -10625,6 +10758,7 @@ mod tests {
             turns: [0.0; 3],
             extra: [0.0; 2],
             sparkles: Vec::new(),
+            circle: None,
         };
         let at = |n: u32| aura.bands(n - 1);
         assert_eq!([1, 4].map(|n| at(n)[3].0.alpha), [78.0, 100.0]);
@@ -10641,8 +10775,16 @@ mod tests {
         assert!(is_cast_aura(CART_CAST) && is_banded(CART_CAST) && is_bloom(CART_CAST));
         assert_eq!((aura_ticks(CART_CAST, 100), aura_ticks(CART_CAST, 2000)), (56, 125));
         assert_eq!(aura_look(CART_CAST), ("ring_white", [0xF4, 0xBB, 0x7C], true));
-        let aura =
-            Banded { effect: CART_CAST, anchor: Anchor::Unit(None), start: Instant::now(), ticks: 100, turns: [0.0; 3], extra: [0.0; 2], sparkles: Vec::new() };
+        let aura = Banded {
+            effect: CART_CAST,
+            anchor: Anchor::Unit(None),
+            start: Instant::now(),
+            ticks: 100,
+            turns: [0.0; 3],
+            extra: [0.0; 2],
+            sparkles: Vec::new(),
+            circle: None,
+        };
         let bands = aura.bloom_bands(0);
         assert_eq!(bands.len(), 8);
         assert_eq!(bands.iter().take(4).map(|(_, band, _)| band.height).collect::<Vec<_>>(), [20.0, 19.0, 18.0, 17.0]);
@@ -10680,6 +10822,7 @@ mod tests {
             turns: [0.0; 3],
             extra: [0.0; 2],
             sparkles: Vec::new(),
+            circle: None,
         };
         assert_eq!(
             aura(COMET_CAST).bloom_bands(0).iter().map(|(set, band, _)| (*set, band.height)).collect::<Vec<_>>(),

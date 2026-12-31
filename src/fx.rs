@@ -2,6 +2,7 @@
 
 pub(crate) mod arrows;
 pub(crate) mod aura;
+pub(crate) mod cast_circle;
 pub(crate) mod cast_square;
 pub(crate) mod effects;
 pub(crate) mod emitters;
